@@ -13,6 +13,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- CI runs the tests in parallel with pytest-xdist (`-n auto`). On a 10-core
+  machine the suite takes about 28 s instead of about 107 s.
+- The lint, security-audit and test jobs now start at the same time. The
+  release still waits for all three.
+- Coverage is measured only on Ubuntu with Python 3.14, where it is uploaded.
+- New dev dependency: `pytest-xdist` 3.8.0 (with `execnet` 2.1.2), pinned with
+  hashes in `requirements-dev.lock`.
+
 ## [1.0.0] - 2026-11-28
 
 The first stable release. It is 1.0.0-rc.6 plus one Linux scheduling fix. Before it came out, the release candidates ran from 2026-11-20 to 2026-11-28 on a homelab PC with Windows 11 and pfSense 2.8.1, and every scheduled backup succeeded. The release binaries are not code signed. Check a download with the SHA-256 checksums and the build attestation, as before.

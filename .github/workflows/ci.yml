@@ -64,7 +64,6 @@ jobs:
   security-audit:
     name: Security Audit
     runs-on: ubuntu-latest
-    needs: lint
 
     steps:
       - name: Checkout repository
@@ -104,7 +103,6 @@ jobs:
   test:
     name: Test (${{ matrix.os }} / Python ${{ matrix.python-version }})
     runs-on: ${{ matrix.os }}
-    needs: [lint, security-audit]
 
     strategy:
       fail-fast: false
@@ -130,20 +128,22 @@ jobs:
           python -m pip install --only-binary :all: --require-hashes --no-deps -r requirements-dev.lock
           python -m pip install --no-deps --no-build-isolation -e .
 
-      - name: Run pytest with coverage
+      - name: Run pytest
         shell: bash
+        env:
+          # Coverage only where it is uploaded (Ubuntu / Python 3.14).
+          WITH_COVERAGE: ${{ matrix.os == 'ubuntu-latest' && matrix.python-version == '3.14' }}
         run: |
-          # -q not -v: with ~600 tests, -v buries the failure under hundreds of
+          # -q not -v: with ~1500 tests, -v buries the failure under hundreds of
           # PASSED lines and makes the log impractical to read or paste.
           # -ra prints a short reason summary for every non-passing test.
+          # -n auto runs the tests in parallel (pytest-xdist), one worker per core.
+          args=(tests/ --tb=short -ra -n auto -q)
+          if [ "$WITH_COVERAGE" = "true" ]; then
+            args+=(--cov=src/pfsentinel --cov-report=term-missing --cov-report=xml:coverage.xml)
+          fi
           set +e
-          pytest tests/ \
-            --tb=short \
-            -ra \
-            --cov=src/pfsentinel \
-            --cov-report=term-missing \
-            --cov-report=xml:coverage.xml \
-            -q 2>&1 | tee pytest-output.txt
+          pytest "${args[@]}" 2>&1 | tee pytest-output.txt
           status=${PIPESTATUS[0]}
           set -e
 
@@ -193,7 +193,9 @@ jobs:
   resolve-version:
     name: Resolve Version
     runs-on: ubuntu-latest
-    needs: test
+    # lint, security-audit and test no longer wait for each other (they run
+    # at the same time), so the release waits for all three here.
+    needs: [lint, security-audit, test]
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     outputs:
       should_release: ${{ steps.decide.outputs.should_release }}

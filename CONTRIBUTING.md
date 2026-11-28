@@ -73,6 +73,9 @@ Key rules:
 # Run all tests
 pytest tests/ -v
 
+# Run in parallel (pytest-xdist), about 4 times faster
+pytest tests/ -n auto -q
+
 # Run with coverage
 pytest tests/ -v --cov=src/pfsentinel --cov-report=term-missing
 

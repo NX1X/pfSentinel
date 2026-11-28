@@ -62,6 +62,8 @@ dev = [
     # /tmp/pytest-of-{user} paths on UNIX.
     "pytest>=9.2.0,<10",
     "pytest-cov>=7.1.0,<8",
+    # pytest-xdist (pytest-dev, MIT): runs tests in parallel to cut CI time.
+    "pytest-xdist>=3.8.0,<4",
     "responses>=0.26.3,<1",
     # hypothesis: property-based fuzzing of the XML parser, which is the only
     # place pfSentinel parses untrusted network input (tests/unit/test_xml_parser_fuzz.py)
