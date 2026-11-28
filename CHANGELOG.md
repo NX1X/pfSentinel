@@ -13,9 +13,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-11-28
+
+The first stable release. It is 1.0.0-rc.6 plus one Linux scheduling fix. Before it came out, the release candidates ran from 2026-11-20 to 2026-11-28 on a homelab PC with Windows 11 and pfSense 2.8.1, and every scheduled backup succeeded. The release binaries are not code signed. Check a download with the SHA-256 checksums and the build attestation, as before.
+
+**To update:** `pfs update install`. It works for the binary and for pip and pipx installs.
+
+**What changes for you:**
+
+- Nothing in your configuration or your scheduled tasks. You do not need to run `pfs schedule enable` again.
+- Windows: 1.0.0 is submitted to winget. `winget install NX1X.pfSentinel` works after Microsoft's review of the package.
+
 ### Fixed
 
 - Linux: `pfs schedule enable` after a pause no longer starts a backup at once. systemd keeps the last run time of a timer after `pfs schedule disable`. With `Persistent=true`, a timer that starts with an old time counts the runs since then as missed and runs one at once. Enable now deletes that time for each timer that is not running, and disable deletes it for all timers. At enable, a running timer keeps it, so a backup missed while the PC was off still starts at boot. The no-recent-backup check may still run once right after enable, because its start-up trigger (5 minutes after the user session starts) has already passed.
+
+The changes since 0.3.0 are in the 1.0.0-rc.1 to 1.0.0-rc.6 entries below.
 
 ## [1.0.0-rc.6] - 2026-11-28
 
