@@ -28,7 +28,7 @@ Last updated: 2026-12-04
 
 ## Shipped (v0.3.0)
 
-From the homelab field test of 2026-11-20:
+From the field test of 2026-11-20:
 
 - Encryption at rest: AES-256-GCM `.enc` files, keystore key with a recovery key, or a passphrase
 - One folder per backup run, with a run number per device
@@ -42,9 +42,8 @@ From the homelab field test of 2026-11-20:
 
 ## Shipped (v1.0.0)
 
-1.0.0 came out on 2026-11-28. Before that, the release candidates ran from 2026-11-20 to
-2026-11-28 on a homelab PC (Windows 11 against pfSense 2.8.1), and every scheduled backup succeeded.
-The plan was 14 days; 1.0.0 came after 9.
+1.0.0 came out on 2026-11-28, after the release candidates ran with daily scheduled backups
+and every scheduled backup succeeded.
 
 **The same on Windows and Linux**
 

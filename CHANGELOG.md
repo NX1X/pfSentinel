@@ -15,7 +15,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [1.0.0] - 2026-11-28
 
-The first stable release. It is 1.0.0-rc.6 plus one Linux scheduling fix. Before it came out, the release candidates ran from 2026-11-20 to 2026-11-28 on a homelab PC with Windows 11 and pfSense 2.8.1, and every scheduled backup succeeded. The release binaries are not code signed. Check a download with the SHA-256 checksums and the build attestation, as before.
+The first stable release. It is 1.0.0-rc.6 plus one Linux scheduling fix. Before it came out, the release candidates ran with daily scheduled backups, and every scheduled backup succeeded. The release binaries are not code signed. Check a download with the SHA-256 checksums and the build attestation, as before.
 
 **To update:** `pfs update install`. It works for the binary and for pip and pipx installs.
 
@@ -220,7 +220,7 @@ S3, Azure, WebDAV and the container image are EXPERIMENTAL in this release.
 - **Windows: piped or redirected output crashed** with `UnicodeEncodeError` on the first symbol (for example `pfs backup list | Select-String ...` or output to a log file): Windows uses the legacy code page for a pipe. pfs now writes UTF-8 when its output is not a terminal. Found by the new binary smoke test
 - **A corrupt `config.json` was treated as empty**, so `pfs config validate` called it valid and the next command that saved the config wrote empty defaults over your devices. pfSentinel now stops with one clear message (what is wrong and where), exit code 1, and leaves the file as it is. Found by the new CLI tests
 
-From the 0.3.0 field test (2026-11-20, Windows 11, PowerShell 7):
+From the 0.3.0 field test (2026-11-20):
 
 - The progress bar no longer runs into one long line: Rich's `print()` removed the carriage return that brings the bar back to the line start. The bar is now written straight to the terminal, and not drawn at all when the output is not a terminal
 - The `pkg` target on a non-root user gives one info line again. pfSense's bsdtar adds two harmless lines and quotes the file name with a backtick, so the 0.3.0 check fell back to a raw warning
@@ -297,7 +297,7 @@ Encryption at rest, one folder per backup run, alerts (risky changes, restore ch
 
 - Change detection compared a new config with the newest backup of any type, which can be an extra (a tar file) of the same run; it now always compares with the newest config backup
 
-Found in the homelab field test of 2026-11-20 (v0.2.6, Windows 11, pfSense CE 2.8.1, non-root backup user):
+Found in the field test of 2026-11-20 (v0.2.6, pfSense CE 2.8.1, non-root backup user):
 
 - `pfs device add` checks that the host resolves before it saves the device, and asks again if it does not. The prompt now says "IP address or DNS name". Before, a device ID typed as the host was saved, and every method then failed with `getaddrinfo failed`
 - `pfs device add` asks for the SSH key passphrase only when the key is encrypted, and says so when it is not

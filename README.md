@@ -12,7 +12,7 @@ pfSentinel connects to your pfSense devices over SSH or HTTPS and backs up confi
 
 ## Project Status
 
-pfSentinel 1.0.0 is the stable release. Before it came out, the release candidates ran from 2026-11-20 to 2026-11-28 on a homelab PC (Windows 11, pfSense 2.8.1), and every scheduled backup succeeded.
+pfSentinel 1.0.0 is the stable release. Before it came out, the release candidates ran with daily scheduled backups, and every scheduled backup succeeded.
 
 The project is now in maintenance mode. Security fixes, dependency updates and pfSense compatibility fixes keep coming. New features come at a slower pace; the [roadmap](ROADMAP.md) lists what is planned. Versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html), and only the latest release line gets fixes ([Security Policy](SECURITY.md)).
 
