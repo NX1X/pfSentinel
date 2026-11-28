@@ -13,8 +13,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.0.1] - 2026-11-28
+
+A docs and CI release. The program does not change: a 1.0.0 install works the same. You do not need to update, but `pfs update install` takes you to 1.0.1.
+
 ### Changed
 
+- README: the project status says less about the setup the release candidates were tested on.
 - CI runs the tests in parallel with pytest-xdist (`-n auto`). On a 10-core
   machine the suite takes about 28 s instead of about 107 s.
 - The lint, security-audit and test jobs now start at the same time. The
