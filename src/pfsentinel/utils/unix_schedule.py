@@ -102,6 +102,26 @@ def systemd_user_dir() -> Path:
     return Path(base) / "systemd" / "user"
 
 
+def timer_stamp_dir() -> Path:
+    """Where systemd keeps the last run time of each Persistent=true user timer."""
+    base = os.environ.get("XDG_DATA_HOME") or str(Path.home() / ".local" / "share")
+    return Path(base) / "systemd" / "timers"
+
+
+def _clear_stamp(name: str) -> None:
+    """Delete the last run time of a timer.
+
+    The stamp file stays when a timer is disabled. With Persistent=true, a
+    timer that starts with an old stamp counts every run since then as missed
+    and starts one backup at once. So ``pfs schedule enable`` after a pause
+    ran a backup and the check right away (seen in 1.0.0-rc.6).
+    """
+    try:
+        (timer_stamp_dir() / f"stamp-{name}").unlink(missing_ok=True)
+    except OSError as e:
+        logger.warning(f"Cannot remove the systemd stamp of {name}: {e}")
+
+
 def _systemctl(*args: str) -> subprocess.CompletedProcess:
     return subprocess.run(
         ["systemctl", "--user", *args], capture_output=True, text=True, check=False
@@ -253,6 +273,7 @@ def install_systemd_timers(
         if name not in wanted:
             _systemctl("disable", "--now", name)
             (unit_dir / name).unlink(missing_ok=True)
+            _clear_stamp(name)
     if check_argv is None:
         (unit_dir / CHECK_SERVICE).unlink(missing_ok=True)
 
@@ -262,6 +283,11 @@ def install_systemd_timers(
 
     ok = True
     for name in wanted:
+        # A running timer keeps its schedule: a missed run after the PC was
+        # off still starts at boot. Only a timer that starts now loses an
+        # old stamp, so enabling does not start a backup at once.
+        if _systemctl("is-active", "--quiet", name).returncode != 0:
+            _clear_stamp(name)
         result = _systemctl("enable", "--now", name)
         if result.returncode != 0:
             logger.error(f"Failed to enable {name}: {(result.stderr or '').strip()}")
@@ -274,6 +300,8 @@ def remove_systemd_timers() -> bool:
     unit_dir = systemd_user_dir()
     units = (DAILY_TIMER, WEEKLY_TIMER, CHECK_TIMER, SERVICE_UNIT, CHECK_SERVICE)
     present = [n for n in units if (unit_dir / n).exists()]
+    for name in (DAILY_TIMER, WEEKLY_TIMER, CHECK_TIMER):
+        _clear_stamp(name)
     if not present:
         return True
     if shutil.which("systemctl") is not None:
