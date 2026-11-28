@@ -98,9 +98,8 @@ Maintenance mode slows new work down. These items are still planned.
 - [ ] **A Linux-native default backup folder**, with a migration for existing installs
 - [ ] **ZFS snapshots of the child datasets** (`/var`, `/cf`, ...), not only the root dataset
 - [ ] Move the Linux CI jobs onto the Dagger pipeline
-- [ ] **Code signing for `pfs.exe`** through the SignPath Foundation (free for open source). The first
-  application was declined on 2026-11-28, because the project is not yet widely known. A new
-  application follows when it is. Until then, check downloads with the checksums and the build attestation.
+- [ ] **Code signing for `pfs.exe`**, maybe through the SignPath Foundation (free for open source).
+  Until then, check downloads with the checksums and the build attestation.
 
 ---
 
