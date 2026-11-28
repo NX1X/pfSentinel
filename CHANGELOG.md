@@ -13,9 +13,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-## [1.0.0] - 2026-12-04
+## [1.0.0] - 2026-11-28
 
-The first stable release. The code is the same as 1.0.0-rc.6. Before it came out, the release candidates ran 14 days in a row (2026-11-20 to 2026-12-04) on a homelab PC with Windows 11 and pfSense 2.8.1, without a failed backup.
+The first stable release. It is 1.0.0-rc.6 plus one Linux scheduling fix. Before it came out, the release candidates ran from 2026-11-20 to 2026-11-28 on a homelab PC with Windows 11 and pfSense 2.8.1, and every scheduled backup succeeded. The release binaries are not code signed. Check a download with the SHA-256 checksums and the build attestation, as before.
 
 **To update:** `pfs update install`. It works for the binary and for pip and pipx installs.
 
