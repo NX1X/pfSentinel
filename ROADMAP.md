@@ -42,8 +42,9 @@ From the homelab field test of 2026-11-20:
 
 ## Shipped (v1.0.0)
 
-1.0.0 came out after a release candidate ran 14 days in a row on a homelab PC without a failed
-backup (2026-11-20 to 2026-12-04, Windows 11 against pfSense 2.8.1).
+1.0.0 came out on 2026-11-28. Before that, the release candidates ran from 2026-11-20 to
+2026-11-28 on a homelab PC (Windows 11 against pfSense 2.8.1), and every scheduled backup succeeded.
+The plan was 14 days; 1.0.0 came after 9.
 
 **The same on Windows and Linux**
 
@@ -97,6 +98,9 @@ Maintenance mode slows new work down. These items are still planned.
 - [ ] **A Linux-native default backup folder**, with a migration for existing installs
 - [ ] **ZFS snapshots of the child datasets** (`/var`, `/cf`, ...), not only the root dataset
 - [ ] Move the Linux CI jobs onto the Dagger pipeline
+- [ ] **Code signing for `pfs.exe`** through the SignPath Foundation (free for open source). The first
+  application was declined on 2026-11-28, because the project is not yet widely known. A new
+  application follows when it is. Until then, check downloads with the checksums and the build attestation.
 
 ---
 
@@ -105,7 +109,7 @@ Maintenance mode slows new work down. These items are still planned.
 - OPNsense support (different config paths and web UI; effectively a second product)
 - The pfSense REST API as a third connection method (dropped 2026-11-20)
 - Windows installer, AppImage
-- Code signing for the binaries (paid certificate)
+- Code signing with a paid certificate
 
 **Want something on this list, or something that is not on the roadmap at all?** Open an issue at
 https://github.com/NX1X/pfSentinel/issues and describe your use case. Requests from real users are
