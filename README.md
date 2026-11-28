@@ -5,6 +5,7 @@
 [![License](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
 [![Python](https://img.shields.io/badge/python-%3E%3D3.13-blue.svg)](https://www.python.org/)
 ![Views](https://komarev.com/ghpvc/?username=NX1X-pfSentinel&label=views&color=brightgreen)
+[![Listed on WhatAreYouBuilding.AI](https://whatareyoubuilding.ai/api/badge/tpEQ9STbDJS4B2mqBqcj.svg)](https://whatareyoubuilding.ai/product/tpEQ9STbDJS4B2mqBqcj)
 
 Automated backup and monitoring tool for pfSense firewalls. Built for homelabs.
 
@@ -21,6 +22,8 @@ The project is now in maintenance mode. Security fixes, dependency updates and p
 I was looking for a feature-rich, modern pfSense backup tool and only found projects that were no longer maintained. Since pfSense backups are part of my own [homelab backup infrastructure](https://github.com/NX1X/homelab), I decided to build pfSentinel and share it with the pfSense community.
 
 If you have a request or an idea, I'd love to hear it, please [open a feature request](https://github.com/NX1X/pfSentinel/issues). You can also reach me on [LinkedIn](https://www.linkedin.com/in/edenporat) or through my [website](https://nx1xlab.dev/contact).
+
+If pfSentinel helps you, please upvote it on [WhatAreYouBuilding.AI](https://whatareyoubuilding.ai/product/tpEQ9STbDJS4B2mqBqcj). A GitHub star also helps other pfSense users find it.
 
 ## Features
 

@@ -13,6 +13,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- README: a WhatAreYouBuilding.AI badge and a request to upvote pfSentinel there.
+
 ## [1.0.1] - 2026-11-28
 
 A docs and CI release. The program does not change: a 1.0.0 install works the same. You do not need to update, but `pfs update install` takes you to 1.0.1.
