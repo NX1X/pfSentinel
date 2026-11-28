@@ -13,6 +13,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Linux: `pfs schedule enable` after a pause no longer starts a backup and the check at once. systemd keeps the last run time of a timer after `pfs schedule disable`. With `Persistent=true`, a timer that starts with an old time counts the runs since then as missed and runs one at once. Enable and disable now delete that time for a timer that is not running. A running timer keeps it, so a run missed while the PC was off still starts at boot.
+
 ## [1.0.0-rc.6] - 2026-11-28
 
 The sixth release candidate. It adds a setting that turns off the release check, and a list of every network connection pfSentinel makes. The backup path does not change. It is a GitHub pre-release. The 14-day stability gate for 1.0.0 keeps its dates (2026-11-20 to 2026-12-04).

@@ -168,11 +168,14 @@ class TestCron:
 @pytest.fixture
 def fake_systemd(monkeypatch: pytest.MonkeyPatch, tmp_path: Path):
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "cfg"))
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
     calls: list[tuple[str, ...]] = []
 
     def systemctl(*args: str):
         calls.append(args)
-        return subprocess.CompletedProcess(["systemctl", "--user", *args], 0, "", "")
+        # No timer is running yet, as on a first enable.
+        rc = 3 if args[:1] == ("is-active",) else 0
+        return subprocess.CompletedProcess(["systemctl", "--user", *args], rc, "", "")
 
     monkeypatch.setattr(us, "_systemctl", systemctl)
     monkeypatch.setattr(us.shutil, "which", lambda name: f"/usr/bin/{name}")
@@ -218,6 +221,43 @@ class TestSystemd:
     def test_remove_when_not_installed_is_noop(self, fake_systemd) -> None:
         assert us.remove_systemd_timers()
         assert fake_systemd == []
+
+    def _stamp(self, name: str) -> Path:
+        stamp = us.timer_stamp_dir() / f"stamp-{name}"
+        stamp.parent.mkdir(parents=True, exist_ok=True)
+        stamp.write_text("")
+        return stamp
+
+    def test_enable_removes_an_old_stamp_of_a_stopped_timer(self, fake_systemd) -> None:
+        # An old stamp plus Persistent=true started a backup at once on enable.
+        stamp = self._stamp(us.DAILY_TIMER)
+        check_stamp = self._stamp(us.CHECK_TIMER)
+        assert us.install_systemd_timers(ARGV, "02:00", None, check_argv=ARGV)
+        assert not stamp.exists()
+        assert not check_stamp.exists()
+
+    def test_enable_keeps_the_stamp_of_a_running_timer(self, fake_systemd, monkeypatch) -> None:
+        # A running timer keeps its catch-up of a run missed while the PC was off.
+        stamp = self._stamp(us.DAILY_TIMER)
+
+        def systemctl(*args: str):
+            return subprocess.CompletedProcess(args, 0, "", "")
+
+        monkeypatch.setattr(us, "_systemctl", systemctl)
+        assert us.install_systemd_timers(ARGV, "02:00", None)
+        assert stamp.exists()
+
+    def test_disable_removes_the_stamps(self, fake_systemd) -> None:
+        us.install_systemd_timers(ARGV, "02:00", ("monday", "03:00"))
+        stamps = [self._stamp(n) for n in (us.DAILY_TIMER, us.WEEKLY_TIMER)]
+        assert us.remove_systemd_timers()
+        assert not any(s.exists() for s in stamps)
+
+    def test_dropping_the_weekly_timer_removes_its_stamp(self, fake_systemd) -> None:
+        us.install_systemd_timers(ARGV, "02:00", ("sunday", "03:00"))
+        stamp = self._stamp(us.WEEKLY_TIMER)
+        assert us.install_systemd_timers(ARGV, "02:00", None)
+        assert not stamp.exists()
 
     def test_query_parses_state(self, fake_systemd, monkeypatch) -> None:
         us.install_systemd_timers(ARGV, "02:00", None)
