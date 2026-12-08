@@ -21,6 +21,11 @@ except ImportError:
     _NoKeyringError = Exception  # type: ignore[assignment,misc]
 
 _SERVICE = "pfsentinel"
+
+# Where store() put a password.
+KEYRING = "keyring"
+FILE_STORE = "file-store"
+MEMORY = "memory"
 _TELEGRAM_KEY = "__telegram_token__"
 _SLACK_KEY = "__slack_webhook__"
 
@@ -77,27 +82,31 @@ class CredentialService:
                     "Credentials will be kept in memory only and lost on exit."
                 )
 
-    def _backend_store(self, key: str, value: str) -> bool:
-        """Persist to whichever backend is active. False means in-memory only."""
+    def _backend_store(self, key: str, value: str) -> str | None:
+        """Persist to whichever backend is active.
+
+        Returns where the value went (KEYRING or FILE_STORE), or None when
+        no backend took it and only memory holds it.
+        """
         if self._use_keyring:
             try:
                 keyring.set_password(_SERVICE, key, value)
-                return True
+                return KEYRING
             except _NoKeyringError:
                 # Backend disappeared underneath us - stop trying it.
                 self._use_keyring = False
             except Exception as e:
                 logger.warning(f"Keyring write failed: {e}")
-                return False
+                return None
 
         if self._file_store is not None:
             try:
                 self._file_store.set_password(_SERVICE, key, value)
-                return True
+                return FILE_STORE
             except SecretStoreError as e:
                 logger.warning(f"Encrypted store write failed: {e}")
 
-        return False
+        return None
 
     def _backend_get(self, key: str) -> str | None:
         if self._use_keyring:
@@ -122,11 +131,22 @@ class CredentialService:
         """True if credentials survive process exit."""
         return self._use_keyring or self._file_store is not None
 
-    def store(self, device_id: str, password: str) -> None:
-        """Store device password securely."""
-        if self._backend_store(device_id, password):
-            return
+    def store(self, device_id: str, password: str) -> str:
+        """Store a device password. Returns where it went: KEYRING, FILE_STORE or MEMORY."""
+        where = self._backend_store(device_id, password)
+        if where is not None:
+            return where
         self._memory[device_id] = password
+        return MEMORY
+
+    @staticmethod
+    def describe(where: str) -> str:
+        """Words for a store() result, for the user."""
+        if where == KEYRING:
+            return "stored in the system keyring"
+        if where == FILE_STORE:
+            return f"stored in the encrypted file store ({default_store_dir()})"
+        return "kept in memory only: it is lost when pfs exits"
 
     def get(self, device_id: str) -> str | None:
         """Retrieve device password."""

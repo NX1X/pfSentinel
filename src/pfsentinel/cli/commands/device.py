@@ -22,7 +22,7 @@ from pfsentinel.models.device import (
     DeviceConfig,
     clean_key_path,
 )
-from pfsentinel.services.credentials import CredentialService
+from pfsentinel.services.credentials import MEMORY, CredentialService
 
 app = typer.Typer(help="Device management", no_args_is_help=True)
 
@@ -211,13 +211,7 @@ def device_add(
     # The model lowercases the ID: store secrets under the same key.
     device_id = device.id
 
-    if password:
-        creds.store(device_id, password)
-        if not creds.is_persistent:
-            print_warning("  Credential storage: in-memory only (no persistent keyring found).")
-            print_warning(
-                "  Install a system keyring (gnome-keyring / kwallet) for OS-backed storage."
-            )
+    password_where = creds.store(device_id, password) if password else None
 
     # Handle SSH key passphrase: ask only when the key is encrypted
     needs_passphrase = (
@@ -248,8 +242,8 @@ def device_add(
     print_info(f"  Username: {username}")
     if ssh_key_path_str:
         print_info(f"  SSH key:  {ssh_key_path_str}")
-    elif password:
-        print_info("  Password: stored in system keyring")
+    if password_where is not None:
+        _print_password_where(password_where)
     console.print()
 
     if conn_method == ConnectionMethod.SSH:
@@ -263,6 +257,19 @@ def device_add(
 
     if typer.confirm("Test connection now?", default=True):
         _test_device(device, creds)
+
+
+def _print_password_where(where: str) -> None:
+    """Say where a device password went. Memory only is a warning: it is lost on exit."""
+    text = f"  Password: {CredentialService.describe(where)}"
+    if where == MEMORY:
+        print_warning(text)
+        print_warning(
+            "  Install a system keyring (gnome-keyring / kwallet) or make "
+            "~/.pfsentinel/store writable, then set the password again."
+        )
+    else:
+        print_info(text)
 
 
 def _host_key_file_type(key_name: str) -> str:
@@ -473,7 +480,7 @@ def device_edit(
     change_password = typer.confirm("Change password?", default=False)
     if change_password:
         password = typer.prompt("New password", hide_input=True, confirmation_prompt=True)
-        creds.store(device_id, password)
+        _print_password_where(creds.store(device_id, password))
 
     if conn_method == ConnectionMethod.SSH:
         current_key = str(device.ssh_key_path) if device.ssh_key_path else ""

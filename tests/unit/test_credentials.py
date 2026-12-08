@@ -129,3 +129,37 @@ class TestBackend:
             assert "in-memory" in svc.backend_name()
             svc.store("home-fw", "hunter2")
             assert svc.get("home-fw") == "hunter2"  # memory still works
+
+
+class TestStoreReportsWhere:
+    """store() says where the password went, so the CLI does not guess."""
+
+    def test_keyring(self):
+        from pfsentinel.services.credentials import KEYRING
+
+        svc = CredentialService()
+        assert svc.store("fw1", "pw") == KEYRING
+        assert "system keyring" in CredentialService.describe(KEYRING)
+
+    def test_file_store_without_keyring(self):
+        from pfsentinel.services.credentials import FILE_STORE
+
+        with patch("pfsentinel.services.credentials._KEYRING_AVAILABLE", False):
+            svc = CredentialService()
+            assert svc.store("fw1", "pw") == FILE_STORE
+        assert "encrypted file store" in CredentialService.describe(FILE_STORE)
+
+    def test_memory_when_nothing_persists(self):
+        from pfsentinel.services.credentials import MEMORY
+
+        with (
+            patch("pfsentinel.services.credentials._KEYRING_AVAILABLE", False),
+            patch(
+                "pfsentinel.services.secret_store.EncryptedFileStore.is_available",
+                new_callable=lambda: property(lambda self: False),
+            ),
+        ):
+            svc = CredentialService()
+            assert svc.store("fw1", "pw") == MEMORY
+            assert svc.get("fw1") == "pw"
+        assert "lost when pfs exits" in CredentialService.describe(MEMORY)
