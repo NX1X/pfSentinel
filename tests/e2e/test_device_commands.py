@@ -205,3 +205,47 @@ def test_device_add_with_a_mixed_case_id_stores_the_password_under_the_saved_id(
     assert result.exit_code == 0, result.stdout
     assert AppConfig.load().get_device("home-fw") is not None
     assert CredentialService().get("home-fw") == password
+
+
+_HTTPS_ADD = [
+    "device",
+    "add",
+    "--id",
+    "where-fw",
+    "--label",
+    "Where FW",
+    "--host",
+    "192.0.2.11",
+    "--method",
+    "https",
+    "--username",
+    "admin",
+    "--https-port",
+    "8443",
+]
+
+
+def test_device_add_says_keyring_when_the_keyring_took_the_password(
+    cli_runner: CliRunner,
+    empty_config: AppConfig,
+) -> None:
+    result = cli_runner.invoke(app, _HTTPS_ADD, input="hunter2\nhunter2\nn\n")
+
+    assert result.exit_code == 0, result.stdout
+    assert "stored in the system keyring" in result.stdout
+    assert "encrypted file store" not in result.stdout
+
+
+def test_device_add_says_file_store_when_there_is_no_keyring(
+    cli_runner: CliRunner,
+    empty_config: AppConfig,
+) -> None:
+    """The bug: without a keyring it still said 'stored in system keyring'."""
+    from unittest.mock import patch
+
+    with patch("pfsentinel.services.credentials._KEYRING_AVAILABLE", False):
+        result = cli_runner.invoke(app, _HTTPS_ADD, input="hunter2\nhunter2\nn\n")
+
+    assert result.exit_code == 0, result.stdout
+    assert "stored in the encrypted file store" in result.stdout
+    assert "system keyring" not in result.stdout

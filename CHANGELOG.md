@@ -17,6 +17,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - README: a WhatAreYouBuilding.AI badge and a request to upvote pfSentinel there.
 
+### Fixed
+
+- `pfs device add` said "Password: stored in system keyring" also when the password went to the encrypted file store (a PC without a usable keyring). It now says where the password really went. When only memory holds it, it prints a warning: the password is lost when pfs exits. It also shows the password line for a device with both an SSH key and a password, which it left out before. `pfs device edit` says the same when you change the password.
+
 ## [1.0.1] - 2026-11-28
 
 A docs and CI release. The program does not change: a 1.0.0 install works the same. You do not need to update, but `pfs update install` takes you to 1.0.1.
