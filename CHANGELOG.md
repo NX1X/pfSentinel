@@ -16,6 +16,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - README: a WhatAreYouBuilding.AI badge and a request to upvote pfSentinel there.
+- docs/second-copy.md: the S3 provider table was checked against each provider's docs on 2026-12-08. Two notes are more exact now: Google Cloud Storage accepts any region value, and Linode shows a path-style example.
 
 ### Fixed
 

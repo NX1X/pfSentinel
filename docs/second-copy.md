@@ -96,14 +96,14 @@ These values come from each provider's documentation, checked on 2026-11-22. Che
 |----------|----------|--------|------------|
 | AWS S3 | `https://s3.<region>.amazonaws.com` | The bucket region, for example `eu-central-1` | no |
 | Backblaze B2 (S3 API) | `https://s3.<region>.backblazeb2.com` | The region in the endpoint, for example `us-west-004` | yes |
-| Linode / Akamai Object Storage | `https://<endpoint-id>.linodeobjects.com` | The endpoint ID from Cloud Manager, for example `us-east-1`, `nl-ams-1` or `us-sea-9`. It is not always the region name. | yes (not checked: the docs show only virtual-host) |
+| Linode / Akamai Object Storage | `https://<endpoint-id>.linodeobjects.com` | The endpoint ID from Cloud Manager, for example `us-east-1`, `nl-ams-1` or `us-sea-9`. It is not always the region name. | yes (likely: Linode's signed-URL guide shows a path-style example, but the docs do not state support) |
 | Cloudflare R2 | `https://<account-id>.r2.cloudflarestorage.com` | `auto` | yes |
 | Wasabi | `https://s3.<region>.wasabisys.com` | For example `eu-central-1` | yes |
 | DigitalOcean Spaces | `https://<region>.digitaloceanspaces.com` | The region in the endpoint, for example `fra1`. DigitalOcean's SDK examples use `us-east-1`, and Spaces then takes the region from the endpoint. | yes |
 | Hetzner Object Storage | `https://<location>.your-objectstorage.com` | The location, for example `fsn1`, `nbg1` or `hel1` | yes (not checked: the docs show only virtual-host) |
 | Scaleway Object Storage | `https://s3.<region>.scw.cloud` | For example `fr-par`, `nl-ams`, `pl-waw` or `it-mil` | yes |
 | MinIO (self-hosted) | Your server, for example `https://minio.lan:9000` | `us-east-1`, unless you set another region in MinIO | yes |
-| Google Cloud Storage (XML API) | `https://storage.googleapis.com` | `auto` | yes |
+| Google Cloud Storage (XML API) | `https://storage.googleapis.com` | `auto`. Google accepts any value here; it recommends the bucket location, for example `us-central1`. | yes |
 
 Notes on the keys:
 
