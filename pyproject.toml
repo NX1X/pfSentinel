@@ -25,22 +25,22 @@ dependencies = [
     # typer >=0.26 vendors click, so typer.Abort is NOT click.Abort. The CLI
     # catches typer.Abort; pinning the floor here keeps that assumption true
     # (a pre-0.26 typer would raise the external click.Abort instead).
-    "typer>=0.27.3,<1",
+    "typer>=0.29.2,<1",
     "rich>=15,<16",
-    "pydantic>=2.14.3,<3",
+    "pydantic>=2.14.4,<3",
     "paramiko>=5.1.0,<6",
     # cryptography: floor enforces GHSA-g6cj-pr64-35w5 / CVE-2026-69247 fix (>=50.0.0,
     # PKCS#7 Bleichenbacher oracle). pfSentinel uses only AES-GCM, so the vulnerable
     # pkcs7_decrypt_* path is unreachable here - the floor keeps it that way on upgrade.
     "cryptography>=50.0.2,<51",
-    "packaging>=26.3,<27",
+    "packaging>=26.4,<27",
     "requests>=2.34.2,<3",
     # urllib3: transitive via requests; floor enforces PYSEC-2026-4175/4176/4177 (>=2.8.0)
     "urllib3>=2.8.0,<3",
     # certifi: transitive via requests; floor enforces GHSA-6q48-6c7w-9gw2 /
     # PYSEC-2026-4320 (>=2026.10.18). Declared so a lock regeneration cannot
     # drift back onto a bundle with the revoked root.
-    "certifi>=2026.10.23",
+    "certifi>=2026.11.20",
     # keyring: OS keystore only (Windows Credential Manager, SecretService).
     # The headless fallback is our own AES-GCM store in services/secret_store.py.
     "keyring>=25.7.0,<26",
