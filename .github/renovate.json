@@ -7,8 +7,8 @@
     "helpers:pinGitHubActionDigests"
   ],
 
-  "timezone": "America/New_York",
-  "schedule": ["before 6am on monday"],
+  "timezone": "Asia/Jerusalem",
+  "schedule": ["on monday"],
 
   "minimumReleaseAge": "14 days",
 
@@ -16,16 +16,13 @@
   "assignees": ["NX1X"],
   "reviewers": ["NX1X"],
 
-  "dependencyDashboard": {
-    "enabled": true,
-    "title": "Dependency Dashboard",
-    "labels": ["dependencies"],
-    "autoclose": true
-  },
+  "dependencyDashboard": true,
+  "dependencyDashboardTitle": "Dependency Dashboard",
+  "dependencyDashboardLabels": ["dependencies"],
+  "dependencyDashboardAutoclose": true,
 
   "prConcurrentLimit": 5,
   "prHourlyLimit": 2,
-  "prCreation": "not-pending",
   "rangeStrategy": "bump",
 
   "platformAutomerge": true,
