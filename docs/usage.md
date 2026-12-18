@@ -59,6 +59,23 @@ pfs backup unpin --run 142 -d home-fw
 
 Pinning works on the whole run: the config and every extra of that run. `pfs backup list` shows the label and the word `pinned` in a Label column. `--json` has the fields `description` and `pinned`. A backup from before 0.3.0 has no run number, so only that one file is pinned.
 
+
+### Compare with a Known-Good Baseline (since 1.1.0)
+
+Mark a config backup you trust as the device's baseline. Each new backup is then compared with it, not only with the backup before it:
+
+```bash
+pfs backup baseline set --run 142 -d home-fw     # or: pfs backup baseline set FILENAME
+pfs backup baseline show                          # every device: its baseline and the newest drift
+pfs backup baseline diff -d home-fw               # full text diff: baseline vs. newest config
+pfs backup baseline diff -d home-fw FILENAME      # baseline vs. another config backup
+pfs backup baseline clear -d home-fw
+```
+
+- `set` uses the config backup of that run and pins the run, so retention keeps it. `pfs backup unpin` refuses the baseline run until you run `baseline clear`. `clear` keeps the pin.
+- Each `pfs backup run` compares the new config with the baseline, section by section: interfaces, firewall, users, system, packages, DHCP, VPN and routes. The run prints "Same as the baseline" or "Changed since the baseline: ..." and `pfs backup info` shows "Since baseline". Other sections (for example NAT) are not compared; `baseline diff` shows every line.
+- Alert 1010 is sent when a section starts to differ that did not differ in the previous backup. While the drift stays, no new alert is sent. To accept a change, set a new baseline.
+
 ### Extended Backups
 
 ```bash
@@ -513,6 +530,7 @@ Writes every alert to the Application log with source `pfSentinel` (Linux: syslo
 | 1006 | Information | A new pfSentinel release is out (once per release; turn off with `pfs config set update-check off`) |
 | 1008 | Warning | Backup partly failed: the config was saved, but an extra, the ZFS snapshot or the archive failed |
 | 1009 | Warning | The backup folder cannot be locked (some SMB and NFS shares), so two runs at once can lose index records. At most once in 7 days per device |
+| 1010 | Warning | A config section differs from the baseline (`pfs backup baseline`) and did not differ in the previous backup. One alert per new drift, not one every day |
 
 ### Alerts
 
@@ -785,6 +803,10 @@ Tokens and webhook addresses are removed from the log lines. Still read the file
 | `backup delete FILE --yes` | Delete a backup |
 | `backup pin FILE` or `backup pin --run N -d ID` | Pin a run: retention never deletes it |
 | `backup unpin FILE` or `backup unpin --run N -d ID` | Unpin a run |
+| `backup baseline set FILE` or `--run N -d ID` | Mark a run's config as the known-good baseline (pins it) |
+| `backup baseline show [-d ID]` | Show the baseline and the newest drift |
+| `backup baseline diff -d ID [FILE]` | Text diff: baseline vs. the newest (or given) config |
+| `backup baseline clear -d ID` | Remove the baseline (the run stays pinned) |
 | `backup info FILE` | Show backup metadata |
 | `backup search --changes TYPE` | Search by change category |
 | `backup search --date YYYY-MM-DD` | Search by date |

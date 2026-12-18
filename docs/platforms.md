@@ -29,6 +29,7 @@ Each row is one command group. A CI test (`tests/unit/test_platform_parity.py`) 
 | Commands | Windows | Linux | How it differs |
 |---|---|---|---|
 | `pfs backup` | Yes | Yes | Same on both. |
+| `pfs backup baseline` | Yes | Yes | Same on both. |
 | `pfs config` | Yes | Yes | The config is `%USERPROFILE%\.pfsentinel\config.json` on Windows and `~/.pfsentinel/config.json` on Linux. `pfs config path` shows it. |
 | `pfs copy` | Yes | Yes | Same on both. |
 | `pfs device` | Yes | Yes | Same on both. |

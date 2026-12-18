@@ -29,6 +29,10 @@ from pfsentinel.services.orchestrator import BackupOrchestrator
 from pfsentinel.utils.locking import LockTimeoutError
 
 app = typer.Typer(help="Backup operations", no_args_is_help=True)
+baseline_app = typer.Typer(
+    help="A known-good backup to compare every new backup against", no_args_is_help=True
+)
+app.add_typer(baseline_app, name="baseline")
 
 # Valid extra target names for --include
 _VALID_EXTRAS = list(EXTRA_TARGET_FIELDS)
@@ -316,6 +320,13 @@ def backup_run(
                 if not record.verified:
                     print_warning("  Post-backup validation failed: the file may be corrupt.")
                     print_warning(f"  Run: pfs backup verify {record.filename}")
+                if record.baseline_changes is not None:
+                    if record.baseline_changes:
+                        print_warning(
+                            f"  Changed since the baseline: {_changes_text(record.baseline_changes)}"
+                        )
+                    else:
+                        print_info("  Same as the baseline in every tracked section")
             print_success(f"Backup complete: {len(records)} file(s)")
             if pin:
                 _pin_run(config, records, description)
@@ -1175,3 +1186,116 @@ def backup_reindex(
             print_success(f"{device_id}: nothing to add, the index is up to date")
     if failed:
         raise typer.Exit(1)
+
+
+def _changes_text(changes: list) -> str:
+    return ", ".join(c.value for c in changes) if changes else "no tracked section"
+
+
+@baseline_app.command("set")
+def baseline_set(
+    filename: str | None = typer.Argument(None, help="A backup file name of the run to use"),
+    run: int | None = typer.Option(None, "--run", help="Run number, with -d"),
+    device: str | None = typer.Option(None, "--device", "-d", help="Device ID, with --run"),
+) -> None:
+    """Mark a run's config backup as the device's known-good baseline.
+
+    The run is pinned, so retention keeps it. Every new backup is then
+    compared with it, and alert 1010 reports a section that starts to differ.
+    """
+    _, svc = _get_service()
+    record = _find_for_pin(svc, filename, run, device)
+    try:
+        config = svc.set_baseline(record)
+    except (BackupError, BackupIndexError, LockTimeoutError, OSError) as e:
+        print_error(str(e))
+        raise typer.Exit(1)
+    print_success(f"Baseline of {config.device_id}: {config.filename}")
+    print_info("  The run is pinned. Each new backup is compared with it.")
+    print_info(f"  Compare now: pfs backup baseline diff -d {config.device_id}")
+
+
+@baseline_app.command("show")
+def baseline_show(
+    device: str | None = typer.Option(None, "--device", "-d", help="Device ID (default: all)"),
+) -> None:
+    """Show each device's baseline and how the newest backup differs from it."""
+    config, svc = _get_service()
+    devices = [device] if device else [d.id for d in config.devices]
+    if device and not config.get_device(device):
+        print_error(f"Device '{device}' not found. Run: pfs device list")
+        raise typer.Exit(1)
+    for device_id in devices:
+        base = svc.baseline(device_id)
+        if base is None:
+            print_info(f"{device_id}: no baseline. Set one: pfs backup baseline set FILE")
+            continue
+        when = base.created_at.strftime("%Y-%m-%d %H:%M")
+        print_success(f"{device_id}: baseline {base.filename} ({when})")
+        if base.description:
+            print_info(f"  Label: {base.description}")
+        latest = next(
+            (r for r in svc.list_backups(device_id) if r.backup_type.value == "config"), None
+        )
+        if latest is None or latest.relative_path == base.relative_path:
+            print_info("  No newer backup yet.")
+        elif latest.baseline_changes is None:
+            print_info(f"  The newest backup ({latest.filename}) was not compared with it.")
+        else:
+            print_info(
+                f"  Newest backup {latest.filename}: "
+                f"{_changes_text(latest.baseline_changes)} changed"
+            )
+
+
+@baseline_app.command("diff")
+def baseline_diff(
+    device: str = typer.Option(..., "--device", "-d", help="Device ID"),
+    filename: str | None = typer.Argument(
+        None, help="Config backup to compare (default: the newest one)"
+    ),
+) -> None:
+    """Show the full text diff between the baseline and a config backup."""
+    _, svc = _get_service()
+    base = svc.baseline(device)
+    if base is None:
+        print_error(f"Device '{device}' has no baseline. Set one: pfs backup baseline set FILE")
+        raise typer.Exit(1)
+    configs = [r for r in svc.list_backups(device) if r.backup_type.value == "config"]
+    if filename:
+        other = next((r for r in configs if r.filename == filename), None)
+        if other is None:
+            print_error(f"Config backup not found for {device}: {filename}")
+            raise typer.Exit(1)
+    else:
+        other = configs[0] if configs else None
+    if other is None or other.relative_path == base.relative_path:
+        print_info("No newer config backup than the baseline.")
+        return
+    diff = svc.diff_service.generate_text_diff(base, other)
+    if not diff:
+        print_success("Same as the baseline.")
+    else:
+        # Plain text: XML descriptions may hold "[...]", which Rich reads as markup.
+        # soft_wrap: long XML lines stay whole, so they can be copied.
+        console.print(diff, markup=False, highlight=False, soft_wrap=True)
+
+
+@baseline_app.command("clear")
+def baseline_clear(
+    device: str = typer.Option(..., "--device", "-d", help="Device ID"),
+) -> None:
+    """Remove the device's baseline. Its run stays pinned until you unpin it."""
+    _, svc = _get_service()
+    try:
+        old = svc.clear_baseline(device)
+    except (BackupError, BackupIndexError, LockTimeoutError, OSError) as e:
+        print_error(str(e))
+        raise typer.Exit(1)
+    if old is None:
+        print_info(f"Device '{device}' has no baseline.")
+        return
+    print_success(f"Baseline of {device} removed ({old.filename})")
+    print_info(
+        f"  The run is still pinned. To let retention remove it: pfs backup unpin {old.filename}"
+    )

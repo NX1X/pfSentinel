@@ -26,6 +26,7 @@ def test_event_ids_are_fixed() -> None:
         "DAILY_DIGEST": 1007,
         "BACKUP_PARTIAL": 1008,
         "LOCK_UNSUPPORTED": 1009,
+        "BASELINE_DRIFT": 1010,
     }
     assert AlertKind.LOCK_UNSUPPORTED.entry_type == "Warning"
     assert AlertKind.BACKUP_OK.entry_type == "Information"
