@@ -168,14 +168,16 @@ class DiffService:
         except Exception as e:
             return f"Error reading backup files: {e}"
 
-        lines_a = xml_a.splitlines(keepends=True)
-        lines_b = xml_b.splitlines(keepends=True)
+        return unified_diff(xml_a, xml_b, record_a.filename, record_b.filename)
 
-        diff = difflib.unified_diff(
-            lines_a,
-            lines_b,
-            fromfile=record_a.filename,
-            tofile=record_b.filename,
-            n=3,
-        )
-        return "".join(diff)
+
+def unified_diff(xml_a: str, xml_b: str, name_a: str, name_b: str) -> str:
+    """Unified diff (3 lines of context) between two config texts."""
+    diff = difflib.unified_diff(
+        xml_a.splitlines(keepends=True),
+        xml_b.splitlines(keepends=True),
+        fromfile=name_a,
+        tofile=name_b,
+        n=3,
+    )
+    return "".join(diff)

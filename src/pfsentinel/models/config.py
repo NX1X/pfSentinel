@@ -303,6 +303,17 @@ class SyslogConfig(BaseModel):
     facility: int = Field(default=1, ge=0, le=23)
 
 
+class MetricsConfig(BaseModel):
+    """Prometheus metrics as a text file for a textfile collector.
+
+    See services/metrics.py. None (the default) writes no file.
+    """
+
+    # Full path of the .prom file, for example
+    # /var/lib/node_exporter/textfile_collector/pfsentinel.prom
+    textfile_path: str | None = None
+
+
 class ConfigError(Exception):
     """config.json exists but cannot be used."""
 
@@ -326,6 +337,7 @@ class AppConfig(BaseModel):
     schedule: ScheduleConfig = Field(default_factory=ScheduleConfig)
     notifications: NotificationConfig = Field(default_factory=NotificationConfig)
     syslog: SyslogConfig = Field(default_factory=SyslogConfig)
+    metrics: MetricsConfig = Field(default_factory=MetricsConfig)
     log_level: str = "INFO"
     debug: bool = False
 

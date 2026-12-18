@@ -852,14 +852,80 @@ def backup_decrypt(
     print_warning("This copy is NOT encrypted. Delete it when you are done.")
 
 
+_FORMAT_HELP = "Output format: text (plain diff), md (Markdown report) or html (HTML report)"
+_OUTPUT_HELP = "Write to this file instead of the screen"
+_FORCE_HELP = "Overwrite the --output file if it exists"
+
+
+def _show_diff(
+    svc: BackupService,
+    title: str,
+    rec_a: BackupRecord,
+    rec_b: BackupRecord,
+    fmt: str,
+    output: Path | None,
+    force: bool,
+    same_text: str,
+    same_is_success: bool = False,
+    soft_wrap: bool = False,
+) -> None:
+    """Print or write the diff of two config backups in ``fmt``."""
+    from pfsentinel.services import diff_report
+    from pfsentinel.services.diff_report import DiffReportError, ReportFormat
+
+    try:
+        report_format = ReportFormat(fmt.lower())
+    except ValueError:
+        print_error(f"Unknown format: {fmt}. Use text, md or html.")
+        raise typer.Exit(1)
+    target = output.expanduser() if output else None
+    if target is not None and target.exists() and not force:
+        print_error(f"Refusing to overwrite: {target} (use --force)")
+        raise typer.Exit(1)
+
+    if report_format == ReportFormat.TEXT:
+        text = svc.diff_service.generate_text_diff(rec_a, rec_b)
+        if not text:
+            (print_success if same_is_success else print_info)(same_text)
+            return
+        if target is None:
+            # Plain text: XML descriptions may hold "[...]", which Rich reads as markup.
+            # soft_wrap: long XML lines stay whole, so they can be copied.
+            console.print(text, markup=False, highlight=False, soft_wrap=soft_wrap)
+            return
+    else:
+        try:
+            report = diff_report.build_report(svc.diff_service, title, rec_a, rec_b)
+        except DiffReportError as e:
+            print_error(str(e))
+            raise typer.Exit(1)
+        text = diff_report.render(report, report_format)
+        if target is None:
+            typer.echo(text, nl=False)
+            return
+
+    try:
+        diff_report.write_report(target, text, force=force)
+    except FileExistsError:
+        print_error(f"Refusing to overwrite: {target} (use --force)")
+        raise typer.Exit(1)
+    except OSError as e:
+        print_error(f"Could not write {target}: {e}")
+        raise typer.Exit(1)
+    print_success(f"Written to: {target}")
+    print_warning("The file may contain secrets from the config, such as password hashes.")
+
+
 @app.command("diff")
 def backup_diff(
     file_a: str = typer.Argument(..., help="First backup filename"),
     file_b: str = typer.Argument(..., help="Second backup filename"),
+    fmt: str = typer.Option("text", "--format", help=_FORMAT_HELP),
+    output: Path | None = typer.Option(None, "--output", "-o", help=_OUTPUT_HELP),
+    force: bool = typer.Option(False, "--force", help=_FORCE_HELP),
 ) -> None:
-    """Show unified diff between two backups."""
+    """Show the changes between two backups: a plain diff or a Markdown/HTML report."""
     _, svc = _get_service()
-    diff_svc = svc.diff_service
     records = svc.list_backups()
 
     def find_record(name: str) -> BackupRecord:
@@ -871,13 +937,16 @@ def backup_diff(
 
     rec_a = find_record(file_a)
     rec_b = find_record(file_b)
-
-    diff = diff_svc.generate_text_diff(rec_a, rec_b)
-    if not diff:
-        print_info("No differences found between the two backups.")
-    else:
-        # Plain text: XML descriptions may hold "[...]", which Rich reads as markup.
-        console.print(diff, markup=False, highlight=False)
+    _show_diff(
+        svc,
+        "Config changes",
+        rec_a,
+        rec_b,
+        fmt,
+        output,
+        force,
+        "No differences found between the two backups.",
+    )
 
 
 @app.command("info")
@@ -1272,8 +1341,11 @@ def baseline_diff(
     filename: str | None = typer.Argument(
         None, help="Config backup to compare (default: the newest one)"
     ),
+    fmt: str = typer.Option("text", "--format", help=_FORMAT_HELP),
+    output: Path | None = typer.Option(None, "--output", "-o", help=_OUTPUT_HELP),
+    force: bool = typer.Option(False, "--force", help=_FORCE_HELP),
 ) -> None:
-    """Show the full text diff between the baseline and a config backup."""
+    """Show the changes between the baseline and a config backup (text, md or html)."""
     _, svc = _get_service()
     base = svc.baseline(device)
     if base is None:
@@ -1290,13 +1362,18 @@ def baseline_diff(
     if other is None or other.relative_path == base.relative_path:
         print_info("No newer config backup than the baseline.")
         return
-    diff = svc.diff_service.generate_text_diff(base, other)
-    if not diff:
-        print_success("Same as the baseline.")
-    else:
-        # Plain text: XML descriptions may hold "[...]", which Rich reads as markup.
-        # soft_wrap: long XML lines stay whole, so they can be copied.
-        console.print(diff, markup=False, highlight=False, soft_wrap=True)
+    _show_diff(
+        svc,
+        "Changes since the baseline",
+        base,
+        other,
+        fmt,
+        output,
+        force,
+        "Same as the baseline.",
+        same_is_success=True,
+        soft_wrap=True,
+    )
 
 
 @baseline_app.command("clear")
