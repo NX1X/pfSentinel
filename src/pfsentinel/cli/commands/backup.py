@@ -179,6 +179,22 @@ _VALID_AREAS = [
 ]
 
 
+def _print_version_changes(config: AppConfig, record: BackupRecord) -> None:
+    """Say on screen when pfSense was updated since the previous config backup."""
+    from pfsentinel.services.backup import version_changes
+
+    try:
+        configs = [
+            r
+            for r in BackupService(config, CredentialService()).list_backups(record.device_id)
+            if r.backup_type.value == "config" and r.relative_path != record.relative_path
+        ]
+    except (BackupIndexError, OSError):
+        return
+    for line in version_changes(configs[0] if configs else None, record):
+        print_info(f"  pfSense updated: {line}")
+
+
 def _pin_run(config: AppConfig, records: list[BackupRecord], label: str | None) -> None:
     """Pin the run that made ``records``. A failure is a warning: the backup itself is fine."""
     if not records:
@@ -320,6 +336,8 @@ def backup_run(
                 if not record.verified:
                     print_warning("  Post-backup validation failed: the file may be corrupt.")
                     print_warning(f"  Run: pfs backup verify {record.filename}")
+                if record.backup_type.value == "config":
+                    _print_version_changes(config, record)
                 if record.baseline_changes is not None:
                     if record.baseline_changes:
                         print_warning(

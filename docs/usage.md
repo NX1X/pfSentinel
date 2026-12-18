@@ -531,6 +531,7 @@ Writes every alert to the Application log with source `pfSentinel` (Linux: syslo
 | 1008 | Warning | Backup partly failed: the config was saved, but an extra, the ZFS snapshot or the archive failed |
 | 1009 | Warning | The backup folder cannot be locked (some SMB and NFS shares), so two runs at once can lose index records. At most once in 7 days per device |
 | 1010 | Warning | A config section differs from the baseline (`pfs backup baseline`) and did not differ in the previous backup. One alert per new drift, not one every day |
+| 1011 | Information | pfSense was updated: the release (read from `/etc/version`, SSH only) or the config format version differs from the previous backup. One alert per change |
 
 ### Alerts
 

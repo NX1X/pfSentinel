@@ -284,3 +284,25 @@ class TestXxeHardening:
 
         sections = extract_sections(payload)
         assert list(sections) == ["system"]
+
+
+class TestConfigVersion:
+    """The config format version is <pfsense><version>, as in a real config.xml."""
+
+    def test_top_level_version_element(self):
+        from pfsentinel.utils import xml_parser
+
+        xml = "<pfsense><version>23.3</version><system><hostname>fw</hostname></system></pfsense>"
+        assert xml_parser.extract_info(xml)["config_version"] == "23.3"
+
+    def test_falls_back_to_the_root_attribute(self):
+        from pfsentinel.utils import xml_parser
+
+        xml = '<pfsense version="24.03"><system><hostname>fw</hostname></system></pfsense>'
+        assert xml_parser.extract_info(xml)["config_version"] == "24.03"
+
+    def test_system_version_is_not_the_config_version(self):
+        from pfsentinel.utils import xml_parser
+
+        xml = "<pfsense><system><hostname>fw</hostname><version>9</version></system></pfsense>"
+        assert xml_parser.extract_info(xml)["config_version"] is None

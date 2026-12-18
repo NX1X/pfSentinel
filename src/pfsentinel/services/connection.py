@@ -638,10 +638,32 @@ class HTTPSConnector:
         return str(resp.text)
 
 
+PFSENSE_RELEASE_PATH = "/etc/version"
+
+
+def _read_release(connector: SSHConnector) -> str | None:
+    """The pfSense release from /etc/version, for example "2.7.2-RELEASE".
+
+    Best effort: None when the file cannot be read. It never fails a backup.
+    """
+    try:
+        text = connector.read_file(PFSENSE_RELEASE_PATH).decode("utf-8", "replace")
+    except Exception as e:
+        logger.debug(f"Could not read {PFSENSE_RELEASE_PATH}: {e}")
+        return None
+    line = text.strip().splitlines()[0].strip() if text.strip() else ""
+    # A sane short value only: it goes into file metadata and alerts.
+    if not line or len(line) > 64 or not line.isprintable():
+        return None
+    return line
+
+
 class ConnectionManager:
     """Orchestrates connectors with primary/fallback method."""
 
     def __init__(self, device: DeviceConfig, credential_service: CredentialService) -> None:
+        # The pfSense release read over SSH by the last download_config(), or None.
+        self.last_release: str | None = None
         self.device = device
         self._creds = credential_service
         self._last_successful_method: ConnectionMethod | None = None
@@ -716,6 +738,7 @@ class ConnectionManager:
                 if isinstance(connector, SSHConnector):
                     with connector:
                         xml = connector.download_config()
+                        self.last_release = _read_release(connector)
                 else:
                     xml = connector.download_config(area=area, no_packages=no_packages)
 

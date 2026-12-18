@@ -303,3 +303,47 @@ class TestNewDrift:
         assert _new_drift(None, None) == []
         assert _new_drift([], None) == []
         assert _new_drift([ChangeCategory.DHCP], None) == [ChangeCategory.DHCP]
+
+
+class TestVersionChanges:
+    def test_release_and_config_version(self):
+        from pfsentinel.services.backup import version_changes
+
+        before = _make_record(pfsense_version="2.7.2-RELEASE", config_version="23.3")
+        after = _make_record(pfsense_version="2.8.0-RELEASE", config_version="24.0")
+        assert version_changes(before, after) == [
+            "pfSense release: 2.7.2-RELEASE -> 2.8.0-RELEASE",
+            "Config version: 23.3 -> 24.0",
+        ]
+
+    def test_unknown_on_one_side_is_not_an_update(self):
+        from pfsentinel.services.backup import version_changes
+
+        ssh = _make_record(pfsense_version="2.7.2-RELEASE", config_version="23.3")
+        https = _make_record(pfsense_version=None, config_version="23.3")
+        assert version_changes(ssh, https) == []
+        assert version_changes(https, ssh) == []
+        assert version_changes(None, ssh) == []
+
+
+class TestReadRelease:
+    def _connector(self, data=None, error=None):
+        conn = MagicMock()
+        if error:
+            conn.read_file.side_effect = error
+        else:
+            conn.read_file.return_value = data
+        return conn
+
+    def test_first_line(self):
+        from pfsentinel.services.connection import _read_release
+
+        assert _read_release(self._connector(b"2.7.2-RELEASE\n")) == "2.7.2-RELEASE"
+
+    def test_unreadable_or_odd_content_is_none(self):
+        from pfsentinel.services.connection import _read_release
+
+        assert _read_release(self._connector(error=OSError("no such file"))) is None
+        assert _read_release(self._connector(b"")) is None
+        assert _read_release(self._connector(b"x" * 100)) is None
+        assert _read_release(self._connector(b"2.7\x1b[31m")) is None
