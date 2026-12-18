@@ -194,7 +194,10 @@ class BackupService:
                 raise BackupError(f"Downloaded config is not valid pfSense XML: {e}") from e
 
             info = xml_parser.extract_info(xml_content)
-            pfsense_version = info.get("pfsense_version")
+            # The release comes from /etc/version over SSH. Over HTTPS only
+            # the config format version is known.
+            pfsense_version = cm.last_release or info.get("pfsense_version")
+            config_version = info.get("config_version")
             hostname = info.get("hostname")
 
             # --- Detect changes ---
@@ -263,6 +266,7 @@ class BackupService:
                 sha256=file_hash,
                 connection_method=method_used,
                 pfsense_version=pfsense_version,
+                config_version=config_version,
                 device_hostname=hostname,
                 changes=changes,
                 compressed=self._config.backup_policy.compress,
@@ -294,6 +298,14 @@ class BackupService:
                     AlertKind.RISKY_CHANGE,
                     f"pfSentinel - Risky change on {device_id}",
                     f"Device: {device_id}\nChange: {change.summary}\nBackup: {record.filename}",
+                )
+            updated = version_changes(previous_record, record)
+            if updated:
+                logger.info(f"{device_id}: pfSense updated: {'; '.join(updated)}")
+                self._notifications.alert(
+                    AlertKind.PFSENSE_UPDATED,
+                    f"pfSentinel - pfSense on {device_id} was updated",
+                    f"Device: {device_id}\n" + "\n".join(updated) + f"\nBackup: {record.filename}",
                 )
             new_drift = _new_drift(baseline_changes, previous_record)
             if new_drift:
@@ -705,3 +717,22 @@ def _new_drift(
         return []
     before = set(previous.baseline_changes or []) if previous else set()
     return [c for c in changes if c not in before]
+
+
+def version_changes(previous: BackupRecord | None, current: BackupRecord) -> list[str]:
+    """What changed in the pfSense release or the config version since ``previous``.
+
+    Only a value known on both sides counts: a backup over HTTPS has no
+    release, and that is not an update.
+    """
+    if previous is None:
+        return []
+    found = []
+    pairs = (
+        ("pfSense release", previous.pfsense_version, current.pfsense_version),
+        ("Config version", previous.config_version, current.config_version),
+    )
+    for name, before, after in pairs:
+        if before and after and before != after:
+            found.append(f"{name}: {before} -> {after}")
+    return found

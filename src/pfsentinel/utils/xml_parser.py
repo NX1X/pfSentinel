@@ -97,6 +97,9 @@ def extract_info(xml_content: str) -> dict[str, str | None]:
         return el.text.strip() if el is not None and el.text else None
 
     version = root.get("version")
+    # The config format version: <pfsense><version>23.3</version>. It
+    # changes when an upgrade changes the config format.
+    config_version = _text(root, "version") or version
     hostname = _text(system, "hostname")
     domain = _text(system, "domain")
     pfsense_version = _text(system, "version")
@@ -105,6 +108,7 @@ def extract_info(xml_content: str) -> dict[str, str | None]:
 
     return {
         "version": version,
+        "config_version": config_version,
         "pfsense_version": pfsense_version,
         "hostname": hostname,
         "domain": domain,

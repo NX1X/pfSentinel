@@ -74,6 +74,8 @@ class BackupRecord(BaseModel):
     sha256: str = ""
     connection_method: str = "ssh"
     pfsense_version: str | None = None
+    # The config format version, <pfsense><version> (1.1.0), for example "23.3".
+    config_version: str | None = None
     device_hostname: str | None = None
     changes: list[ChangeCategory] = Field(default_factory=list)
     compressed: bool = False

@@ -30,6 +30,7 @@ ID, and each email ends with a line such as `pfSentinel event 1001
 | 1008 | Backup partly failed | At once: the config was saved, an extra, the ZFS snapshot or the archive failed |
 | 1009 | Backup folder cannot be locked | After a run, at most once in 7 days per device |
 | 1010 | Drift from the baseline | After a run, when a config section starts to differ from the baseline (since 1.1.0) |
+| 1011 | pfSense updated | After a run, when the pfSense release or the config version differs from the previous backup (since 1.1.0) |
 
 The daily check also sends 1003 when the backup index of a device cannot
 be read. The title then says "Backup index of DEVICE cannot be read". See

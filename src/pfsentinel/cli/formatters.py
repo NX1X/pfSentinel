@@ -182,6 +182,7 @@ def print_record_detail(record: BackupRecord) -> None:
         f"[bold]SHA256:[/] {record.sha256}",
         f"[bold]Method:[/] {record.connection_method}",
         f"[bold]pfSense:[/] {escape(record.pfsense_version or 'unknown')}",
+        f"[bold]Config version:[/] {escape(record.config_version or 'unknown')}",
         f"[bold]Hostname:[/] {escape(record.device_hostname or 'unknown')}",
         f"[bold]Changes:[/] {record.changes_label}",
         f"[bold]Compressed:[/] {'Yes' if record.compressed else 'No'}",
