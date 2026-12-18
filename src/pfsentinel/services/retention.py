@@ -142,9 +142,11 @@ class RetentionService:
             max_count = self._policy.max_backups_per_type.get(
                 type_name, self._policy.max_backups_per_device
             )
-            # Long-term keepers sit outside the normal limits: they neither
-            # count toward max_count nor expire with keep_days.
+            # Long-term keepers and pinned backups sit outside the normal
+            # limits: they neither count toward max_count nor expire with keep_days.
             protected = self.long_term_keep(type_name, records)
+            # Pinned backups too: the user marked them to keep.
+            protected |= {r.id for r in records if r.pinned}
             normal = [r for r in records if r.id not in protected]
             to_delete: list[BackupRecord] = []
 

@@ -312,3 +312,71 @@ class TestCurrentChain:
         for r in TestZfsChains()._chain_records("ii"):
             index.add(r)
         assert current_chain(index) == []
+
+
+class TestPinnedRetention:
+    """Pinned backups (1.1.0) never count toward the limits and never expire."""
+
+    def _service(self, tmp_path: Path, max_count: int = 2, keep_days: int = 30):
+        policy = BackupPolicy(
+            backup_root=tmp_path,
+            max_backups_per_type={"config": max_count},
+            keep_days=keep_days,
+            long_term=LongTermRetention(enabled=False),
+        )
+        (tmp_path / "fw1").mkdir(parents=True, exist_ok=True)
+        return RetentionService(tmp_path, policy)
+
+    def test_pinned_backup_survives_the_count_limit(self, tmp_path: Path):
+        retention = self._service(tmp_path, max_count=2)
+        index = BackupIndex(device_id="fw1")
+        records = [
+            _make_record("fw1", BackupType.CONFIG, f"cfg-{i}.xml", age_days=i) for i in range(5)
+        ]
+        records[4].pinned = True  # the oldest
+        for r in records:
+            index.add(r)
+        retention.save_index(index)
+
+        deleted = retention.apply("fw1")
+
+        kept = {r.filename for r in retention.load_index("fw1").records}
+        assert kept == {"cfg-0.xml", "cfg-1.xml", "cfg-4.xml"}
+        assert {r.filename for r in deleted} == {"cfg-2.xml", "cfg-3.xml"}
+
+    def test_pinned_backup_does_not_take_a_normal_slot(self, tmp_path: Path):
+        """Two pinned plus max 2: the two newest normal ones stay too."""
+        retention = self._service(tmp_path, max_count=2)
+        index = BackupIndex(device_id="fw1")
+        for i in range(4):
+            r = _make_record("fw1", BackupType.CONFIG, f"cfg-{i}.xml", age_days=i)
+            r.pinned = i < 2
+            index.add(r)
+        retention.save_index(index)
+
+        assert retention.apply("fw1") == []
+
+    def test_pinned_backup_survives_keep_days(self, tmp_path: Path):
+        retention = self._service(tmp_path, max_count=10, keep_days=30)
+        index = BackupIndex(device_id="fw1")
+        old = _make_record("fw1", BackupType.CONFIG, "old.xml", age_days=400)
+        old.pinned = True
+        expired = _make_record("fw1", BackupType.CONFIG, "expired.xml", age_days=400)
+        index.add(old)
+        index.add(expired)
+        retention.save_index(index)
+
+        deleted = retention.apply("fw1")
+
+        assert [r.filename for r in deleted] == ["expired.xml"]
+        assert [r.filename for r in retention.load_index("fw1").records] == ["old.xml"]
+
+    def test_old_index_without_the_field_reads_as_not_pinned(self, tmp_path: Path):
+        retention = self._service(tmp_path)
+        data = BackupIndex(device_id="fw1").model_dump(mode="json")
+        record = _make_record("fw1", BackupType.CONFIG, "a.xml").model_dump(mode="json")
+        record.pop("pinned")
+        data["records"] = [record]
+        retention.index_path("fw1").write_text(json.dumps(data), encoding="utf-8")
+
+        assert retention.load_index("fw1").records[0].pinned is False

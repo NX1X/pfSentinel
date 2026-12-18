@@ -51,6 +51,10 @@ def print_backup_table(records: list[BackupRecord], title: str = "Backups") -> N
     table.add_column("Date", style="green", no_wrap=True)
     table.add_column("Changes", style="yellow", overflow="fold")
     table.add_column("Status", no_wrap=True)
+    # Only when a backup has a label or a pin: most lists have neither.
+    show_label = any(r.description or r.pinned for r in records)
+    if show_label:
+        table.add_column("Label", overflow="fold")
 
     for r in records:
         date_str = r.created_at.strftime("%Y-%m-%d %H:%M")
@@ -70,6 +74,9 @@ def print_backup_table(records: list[BackupRecord], title: str = "Backups") -> N
         ]
         if show_device:
             row.insert(2, r.device_id)
+        if show_label:
+            pin = "[bold]pinned[/] " if r.pinned else ""
+            row.append(pin + escape(r.description or ""))
         table.add_row(*row)
 
     console.print(table)
@@ -179,7 +186,8 @@ def print_record_detail(record: BackupRecord) -> None:
         f"[bold]Changes:[/] {record.changes_label}",
         f"[bold]Compressed:[/] {'Yes' if record.compressed else 'No'}",
         f"[bold]Verified:[/] {'Yes' if record.verified else 'No'}",
-        f"[bold]Description:[/] {escape(record.description or '-')}",
+        f"[bold]Label:[/] {escape(record.description or '-')}",
+        f"[bold]Pinned:[/] {'Yes (retention keeps it)' if record.pinned else 'No'}",
     ]
     if record.source_paths:
         lines.append(f"[bold]Source Paths:[/] {escape(', '.join(record.source_paths))}")

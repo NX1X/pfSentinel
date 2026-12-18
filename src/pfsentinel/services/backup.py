@@ -426,6 +426,31 @@ class BackupService:
             data = compression.decompress_bytes(data)
         return data.decode("utf-8")
 
+    def set_pinned(
+        self, record: BackupRecord, pinned: bool, label: str | None = None
+    ) -> list[BackupRecord]:
+        """Pin or unpin the run of ``record``: every file of that run.
+
+        A file from before 0.3.0 has no run number, so only that file
+        changes. ``label`` (if given) replaces the description of those
+        files. Returns the changed records, as saved in the index.
+        """
+        retention = self._retention()
+        with retention.device_lock(record.device_id):
+            index = retention.load_index(record.device_id)
+            if record.run_number is None:
+                targets = [r for r in index.records if r.relative_path == record.relative_path]
+            else:
+                targets = [r for r in index.records if r.run_number == record.run_number]
+            if not targets:
+                raise BackupError(f"Backup not found in the index: {record.filename}")
+            for r in targets:
+                r.pinned = pinned
+                if label is not None:
+                    r.description = label
+            retention.save_index(index)
+        return targets
+
     def delete_backup(self, record: BackupRecord) -> None:
         """Delete a backup file and remove from index.
 
@@ -435,6 +460,13 @@ class BackupService:
         retention = self._retention()
         with retention.device_lock(record.device_id):
             index = retention.load_index(record.device_id)
+            current = next(
+                (r for r in index.records if r.relative_path == record.relative_path), record
+            )
+            if current.pinned:
+                raise BackupError(
+                    f"{record.filename} is pinned. Unpin it first: pfs backup unpin {record.filename}"
+                )
 
             path = self._backup_root / record.device_id / record.relative_path
             if path.is_symlink():
