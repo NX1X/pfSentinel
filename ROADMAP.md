@@ -120,8 +120,8 @@ considered positively, including items listed as not planned, and well-scoped pu
 What keeps happening:
 
 - **Security fixes** in pfSentinel code, released as patch versions
-- **Dependency updates** via Renovate: minor and patch automerge after a 14-day cooldown;
-  security fixes after 3 days; majors reviewed by hand
+- **Dependency updates** via Renovate: grouped pull requests after a 14-day cooldown, merged by
+  hand; security fixes at once; majors in their own pull request
 - **pfSense compatibility** fixes when a new pfSense release changes paths or the web UI
 - CI stays green on Windows and Linux, Python 3.13 and 3.14. A new Python minor is added when
   lxml, cryptography and paramiko publish wheels for it
