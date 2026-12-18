@@ -74,12 +74,18 @@ class AlertKind(IntEnum):
     DAILY_DIGEST = 1007
     BACKUP_PARTIAL = 1008
     LOCK_UNSUPPORTED = 1009
+    BASELINE_DRIFT = 1010
 
     @property
     def entry_type(self) -> str:
         if self in (AlertKind.BACKUP_OK, AlertKind.UPDATE_AVAILABLE, AlertKind.DAILY_DIGEST):
             return "Information"
-        if self in (AlertKind.RISKY_CHANGE, AlertKind.BACKUP_PARTIAL, AlertKind.LOCK_UNSUPPORTED):
+        if self in (
+            AlertKind.RISKY_CHANGE,
+            AlertKind.BACKUP_PARTIAL,
+            AlertKind.LOCK_UNSUPPORTED,
+            AlertKind.BASELINE_DRIFT,
+        ):
             return "Warning"
         return "Error"
 

@@ -68,6 +68,28 @@ class DiffService:
             logger.info(f"No prior backup for {device_id} - marking as initial")
             return [ChangeCategory.INITIAL]
 
+        changes = self.compare(current_xml, last_xml)
+        if changes != [ChangeCategory.MINOR]:
+            logger.info(f"Detected changes for {device_id}: {[c.value for c in changes]}")
+        return changes
+
+    def record_xml(self, record: BackupRecord) -> str | None:
+        """XML of a config backup, or None when the file is missing or unreadable."""
+        path = self._backup_root / record.device_id / record.relative_path
+        if not path.exists():
+            logger.warning(f"Backup file not found: {path}")
+            return None
+        try:
+            return self._read_xml(path)
+        except Exception as e:
+            logger.warning(f"Could not read {record.filename}: {e}")
+            return None
+
+    def compare(self, current_xml: str, last_xml: str) -> list[ChangeCategory]:
+        """The config sections that differ between two configs.
+
+        Returns [ChangeCategory.MINOR] when no tracked section differs.
+        """
         changes: list[ChangeCategory] = []
 
         try:
@@ -119,8 +141,6 @@ class DiffService:
 
         if not changes:
             return [ChangeCategory.MINOR]
-
-        logger.info(f"Detected changes for {device_id}: {[c.value for c in changes]}")
         return changes
 
     def _section_changed(self, current: str | None, last: str | None) -> bool:

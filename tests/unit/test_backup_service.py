@@ -285,3 +285,21 @@ class TestPinned:
 
         assert (tmp_path / "backups" / "fw1" / record.relative_path).exists()
         assert len(retention.load_index("fw1").records) == 3
+
+
+class TestNewDrift:
+    def test_only_sections_not_reported_before(self):
+        from pfsentinel.services.backup import _new_drift
+
+        prev = _make_record(baseline_changes=[ChangeCategory.FIREWALL])
+        assert _new_drift([ChangeCategory.FIREWALL], prev) == []
+        assert _new_drift([ChangeCategory.FIREWALL, ChangeCategory.USERS], prev) == [
+            ChangeCategory.USERS
+        ]
+
+    def test_no_baseline_or_no_drift(self):
+        from pfsentinel.services.backup import _new_drift
+
+        assert _new_drift(None, None) == []
+        assert _new_drift([], None) == []
+        assert _new_drift([ChangeCategory.DHCP], None) == [ChangeCategory.DHCP]

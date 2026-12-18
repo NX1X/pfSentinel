@@ -16,6 +16,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - Labeled and pinned backups. `pfs backup run --label "before 2.8 upgrade" --pin` labels the run and pins it. `pfs backup pin` and `pfs backup unpin` change it later, by a file name or by `--run N -d ID`. Retention never deletes a pinned backup, and a pinned backup does not count toward `max_backups_per_type`. `pfs backup delete` refuses a pinned backup. `backup list` shows a Label column when a backup has a label or a pin, `backup info` shows both, and `--json` has the field `pinned`. `--desc` is now also called `--label`; the old name still works.
+- A known-good baseline. `pfs backup baseline set` marks a run's config as the device's baseline and pins the run. Each backup run then compares the new config with it, section by section, and prints the result; `pfs backup info` shows it as "Since baseline". `baseline show`, `baseline diff` and `baseline clear` show, compare and remove it. New alert 1010 (Warning) reports a section that starts to differ from the baseline, once per new drift.
 
 ### Changed
 

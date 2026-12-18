@@ -97,6 +97,9 @@ class BackupRecord(BaseModel):
     # Pinned (1.1.0): retention never deletes it, and `pfs backup delete`
     # refuses it until `pfs backup unpin`. All files of one run share the flag.
     pinned: bool = False
+    # Config only (1.1.0): sections that differ from the device's baseline
+    # (`pfs backup baseline set`). None when the device had no baseline.
+    baseline_changes: list[ChangeCategory] | None = None
 
     @property
     def size_human(self) -> str:
@@ -166,6 +169,8 @@ class BackupIndex(BaseModel):
     schema_version: int = 3
     # Highest run number handed out so far; see BackupRun.
     last_run_number: int = 0
+    # relative_path of the config backup marked "known good" (1.1.0), or None.
+    baseline: str | None = None
     records: list[BackupRecord] = Field(default_factory=list)
 
     @classmethod

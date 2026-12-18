@@ -189,6 +189,9 @@ def print_record_detail(record: BackupRecord) -> None:
         f"[bold]Label:[/] {escape(record.description or '-')}",
         f"[bold]Pinned:[/] {'Yes (retention keeps it)' if record.pinned else 'No'}",
     ]
+    if record.baseline_changes is not None:
+        drift = ", ".join(c.value for c in record.baseline_changes) or "none"
+        lines.append(f"[bold]Since baseline:[/] {drift}")
     if record.source_paths:
         lines.append(f"[bold]Source Paths:[/] {escape(', '.join(record.source_paths))}")
     if record.zfs_snapshot_name:

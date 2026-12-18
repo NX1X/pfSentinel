@@ -9,7 +9,13 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import IO, cast
 
-from pfsentinel.models.backup import BackupRecord, BackupRun
+from pfsentinel.models.backup import (
+    BackupIndex,
+    BackupRecord,
+    BackupRun,
+    BackupType,
+    ChangeCategory,
+)
 from pfsentinel.models.config import AppConfig
 from pfsentinel.models.device import DeviceConfig
 from pfsentinel.services import backup_crypto, config_checks
@@ -195,6 +201,8 @@ class BackupService:
             _p("Detecting changes...", 55)
             changes = self._diff.detect(device_id, xml_content, index)
             previous_xml = self._diff.last_config_xml(device_id, index)
+            previous_record = index.latest(BackupType.CONFIG)
+            baseline_changes = self._baseline_changes(device_id, index, xml_content)
             risky = self._risky_changes(device_id, previous_xml, xml_content)
             check = config_checks.restore_check(xml_content)
 
@@ -265,6 +273,7 @@ class BackupService:
                 encrypted=backup_crypto.is_encrypted(dest_path),
                 risky_changes=[c.summary for c in risky],
                 restore_check=check.summary,
+                baseline_changes=baseline_changes,
             )
 
             # --- Update index ---
@@ -286,6 +295,16 @@ class BackupService:
                     f"pfSentinel - Risky change on {device_id}",
                     f"Device: {device_id}\nChange: {change.summary}\nBackup: {record.filename}",
                 )
+            new_drift = _new_drift(baseline_changes, previous_record)
+            if new_drift:
+                self._notifications.alert(
+                    AlertKind.BASELINE_DRIFT,
+                    f"pfSentinel - Drift from the baseline on {device_id}",
+                    f"Device: {device_id}\n"
+                    f"Changed since the baseline: {', '.join(c.value for c in new_drift)}\n"
+                    f"Backup: {record.filename}\n"
+                    f"Details: pfs backup baseline diff -d {device_id}",
+                )
             if not check.ok:
                 logger.warning(f"Restore check failed for {record.filename}: {check.summary}")
                 self._notifications.alert(
@@ -301,6 +320,84 @@ class BackupService:
         except Exception as e:
             self._notifications.notify_failure(device_id, str(e))
             raise
+
+    def _baseline_changes(
+        self, device_id: str, index: BackupIndex, xml: str
+    ) -> list[ChangeCategory] | None:
+        """Sections that differ from the baseline; [] when none. None without a usable baseline."""
+        if not index.baseline:
+            return None
+        base = next((r for r in index.records if r.relative_path == index.baseline), None)
+        if base is None:
+            logger.warning(f"The baseline of {device_id} is gone: {index.baseline}")
+            return None
+        try:
+            base_xml = self._diff.record_xml(base)
+            if base_xml is None:
+                return None
+            found = self._diff.compare(xml, base_xml)
+        except Exception as e:  # a check must never fail the backup
+            logger.warning(f"Baseline check skipped for {device_id}: {e}")
+            return None
+        return [c for c in found if c != ChangeCategory.MINOR]
+
+    def baseline(self, device_id: str) -> BackupRecord | None:
+        """The device's baseline config backup, or None."""
+        index = self._retention().load_index(device_id)
+        if not index.baseline:
+            return None
+        return next((r for r in index.records if r.relative_path == index.baseline), None)
+
+    def set_baseline(self, record: BackupRecord) -> BackupRecord:
+        """Mark the config backup of ``record``'s run as the device's baseline, and pin the run.
+
+        Returns the config record that is now the baseline.
+        """
+        retention = self._retention()
+        with retention.device_lock(record.device_id):
+            index = retention.load_index(record.device_id)
+            if record.backup_type == BackupType.CONFIG:
+                config = next(
+                    (r for r in index.records if r.relative_path == record.relative_path), None
+                )
+            elif record.run_number is not None:
+                config = next(
+                    (
+                        r
+                        for r in index.records
+                        if r.run_number == record.run_number and r.backup_type == BackupType.CONFIG
+                    ),
+                    None,
+                )
+            else:
+                config = None
+            if config is None:
+                raise BackupError(
+                    f"No config backup in the run of {record.filename}: a baseline needs one"
+                )
+            index.baseline = config.relative_path
+            for r in index.records:
+                same_run = (
+                    r.run_number == config.run_number
+                    if config.run_number is not None
+                    else r.relative_path == config.relative_path
+                )
+                if same_run:
+                    r.pinned = True
+            retention.save_index(index)
+        return config
+
+    def clear_baseline(self, device_id: str) -> BackupRecord | None:
+        """Remove the device's baseline. The run stays pinned. Returns the old baseline."""
+        retention = self._retention()
+        with retention.device_lock(device_id):
+            index = retention.load_index(device_id)
+            old = next((r for r in index.records if r.relative_path == index.baseline), None)
+            if index.baseline is None:
+                return None
+            index.baseline = None
+            retention.save_index(index)
+        return old
 
     def _risky_changes(
         self, device_id: str, previous_xml: str | None, xml: str
@@ -444,6 +541,11 @@ class BackupService:
                 targets = [r for r in index.records if r.run_number == record.run_number]
             if not targets:
                 raise BackupError(f"Backup not found in the index: {record.filename}")
+            if not pinned and any(r.relative_path == index.baseline for r in targets):
+                raise BackupError(
+                    "This run is the device's baseline. Clear it first: "
+                    f"pfs backup baseline clear -d {record.device_id}"
+                )
             for r in targets:
                 r.pinned = pinned
                 if label is not None:
@@ -590,3 +692,16 @@ class BackupService:
             "newest": records[0].created_at.isoformat() if records else None,
             "devices": len({r.device_id for r in records}),
         }
+
+
+def _new_drift(
+    changes: list[ChangeCategory] | None, previous: BackupRecord | None
+) -> list[ChangeCategory]:
+    """Drift sections that the previous config backup did not report yet.
+
+    One alert per new drift, not one every day while the drift stays.
+    """
+    if not changes:
+        return []
+    before = set(previous.baseline_changes or []) if previous else set()
+    return [c for c in changes if c not in before]
