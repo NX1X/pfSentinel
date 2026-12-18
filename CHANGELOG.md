@@ -13,6 +13,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-19
+
+A feature release: labeled and pinned backups, a known-good baseline, an alert when pfSense was updated, webhook and Discord alerts, Slack cards, diff reports and Prometheus metrics. Existing configs and backups work unchanged. Update with `pfs update install`.
+
 ### Added
 
 - Labeled and pinned backups. `pfs backup run --label "before 2.8 upgrade" --pin` labels the run and pins it. `pfs backup pin` and `pfs backup unpin` change it later, by a file name or by `--run N -d ID`. Retention never deletes a pinned backup, and a pinned backup does not count toward `max_backups_per_type`. `pfs backup delete` refuses a pinned backup. `backup list` shows a Label column when a backup has a label or a pin, `backup info` shows both, and `--json` has the field `pinned`. `--desc` is now also called `--label`; the old name still works.
