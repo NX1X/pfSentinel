@@ -96,6 +96,18 @@ class BackupOrchestrator:
                 error=error,
                 problems=outcome.problems,
             )
+            self._write_metrics()
+
+    def _write_metrics(self) -> None:
+        """Rewrite the Prometheus textfile, if set. Never raises into the backup."""
+        if not self._config.metrics.textfile_path:
+            return
+        try:
+            from pfsentinel.services import metrics
+
+            metrics.update(self._config)
+        except Exception as e:
+            logger.warning(f"Could not write the Prometheus metrics file: {e}")
 
     def _run(
         self,

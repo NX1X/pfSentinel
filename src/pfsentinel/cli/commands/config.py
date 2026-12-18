@@ -200,3 +200,116 @@ def _set_extras(config: AppConfig, value: str) -> None:
 def config_path() -> None:
     """Print the config file path."""
     console.print(str(AppConfig.config_path()))
+
+
+# ---------------------------------------------------------------------------
+# Prometheus metrics (textfile collector)
+# ---------------------------------------------------------------------------
+
+metrics_app = typer.Typer(
+    help="Prometheus metrics as a .prom file for the node_exporter or windows_exporter "
+    "textfile collector",
+    no_args_is_help=True,
+)
+app.add_typer(metrics_app, name="metrics")
+
+
+def _write_metrics_now(config: AppConfig) -> bool:
+    """Write the metrics file and say where. False (with the reason) on error."""
+    from pfsentinel.services import metrics
+
+    path = metrics.textfile_path(config)
+    if path is None:
+        return False
+    try:
+        metrics.write_textfile(path, metrics.render(config))
+    except OSError as e:
+        print_error(f"Could not write {path}: {e.strerror or e}")
+        if not path.parent.is_dir():
+            print_info(f"The folder {path.parent} does not exist. Create it first.")
+        else:
+            print_info("Make the folder writable for your user, or choose another folder.")
+        return False
+    print_success(f"Metrics written to {path}")
+    return True
+
+
+@metrics_app.command("enable")
+def metrics_enable(
+    path: str = typer.Argument(
+        ...,
+        help="Full path of the .prom file, for example "
+        "/var/lib/node_exporter/textfile_collector/pfsentinel.prom",
+    ),
+) -> None:
+    """Write metrics to PATH after every backup run, and once now."""
+    from pfsentinel.services.metrics import SUFFIX
+
+    target = Path(path).expanduser().resolve()
+    if target.suffix != SUFFIX:
+        print_error(f"The file name must end in {SUFFIX}: the textfile collector reads only those")
+        raise typer.Exit(2)
+    if target.is_dir():
+        print_error(f"{target} is a folder. Give the full path of a .prom file in it.")
+        raise typer.Exit(2)
+    config = AppConfig.load()
+    config.metrics.textfile_path = str(target)
+    config.save()
+    print_success(f"Prometheus metrics: on ({target})")
+    if not _write_metrics_now(config):
+        print_info("The setting is saved. Each backup run tries again.")
+        raise typer.Exit(1)
+
+
+@metrics_app.command("disable")
+def metrics_disable() -> None:
+    """Stop writing the metrics file. The last file stays where it is."""
+    config = AppConfig.load()
+    old = config.metrics.textfile_path
+    config.metrics.textfile_path = None
+    config.save()
+    print_success("Prometheus metrics: off")
+    if old:
+        print_info(f"pfSentinel did not delete {old}. Delete it if the exporter should drop it.")
+
+
+@metrics_app.command("write")
+def metrics_write(
+    stdout: bool = typer.Option(
+        False, "--stdout", help="Print the metrics instead of writing the file"
+    ),
+) -> None:
+    """Write the metrics file now (or print the metrics with --stdout)."""
+    from pfsentinel.services import metrics
+
+    config = AppConfig.load()
+    if stdout:
+        typer.echo(metrics.render(config), nl=False)
+        return
+    if metrics.textfile_path(config) is None:
+        print_error("No metrics file is set. Run: pfs config metrics enable PATH")
+        raise typer.Exit(1)
+    if not _write_metrics_now(config):
+        raise typer.Exit(1)
+
+
+@metrics_app.command("status")
+def metrics_status() -> None:
+    """Show whether metrics are on, the file path and when it was last written."""
+    from datetime import datetime
+
+    from pfsentinel.services import metrics
+
+    config = AppConfig.load()
+    path = metrics.textfile_path(config)
+    if path is None:
+        console.print("  Enabled:  [dim]No[/]")
+        print_info("Run: pfs config metrics enable PATH")
+        return
+    console.print("  Enabled:  [green]Yes[/]")
+    console.print(f"  File:     {path}", markup=False, highlight=False)
+    try:
+        written = datetime.fromtimestamp(path.stat().st_mtime).strftime("%Y-%m-%d %H:%M:%S")
+    except OSError:
+        written = "not written yet"
+    console.print(f"  Written:  {written}", markup=False, highlight=False)
