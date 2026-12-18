@@ -94,6 +94,9 @@ class BackupRecord(BaseModel):
     # the result of the restore check (services/config_checks.py).
     risky_changes: list[str] = Field(default_factory=list)
     restore_check: str | None = None
+    # Pinned (1.1.0): retention never deletes it, and `pfs backup delete`
+    # refuses it until `pfs backup unpin`. All files of one run share the flag.
+    pinned: bool = False
 
     @property
     def size_human(self) -> str:

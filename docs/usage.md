@@ -38,6 +38,27 @@ pfs backup run -d home-fw
 
 When run without `--include` or `--all-extras`, an interactive selector lets you choose which backup types to include.
 
+### Label and Pin a Backup (since 1.1.0)
+
+Make a backup you can always go back to, for example before an upgrade:
+
+```bash
+pfs backup run -d home-fw --label "before 2.8 upgrade" --pin
+```
+
+- `--label` puts a short text on every file of the run. `--desc` is the old name and still works.
+- `--pin` pins the run. Retention never deletes a pinned backup, and `pfs backup delete` refuses it.
+
+Pin or unpin a run later, by a file name of the run or by its run number:
+
+```bash
+pfs backup pin "home-fw_2026-12-18_101500_#142_system.xml.gz" --label "known good"
+pfs backup pin --run 142 -d home-fw
+pfs backup unpin --run 142 -d home-fw
+```
+
+Pinning works on the whole run: the config and every extra of that run. `pfs backup list` shows the label and the word `pinned` in a Label column. `--json` has the fields `description` and `pinned`. A backup from before 0.3.0 has no run number, so only that one file is pinned.
+
 ### Extended Backups
 
 ```bash
@@ -165,6 +186,8 @@ Press `Ctrl+C` to stop.
 ```bash
 pfs backup delete FILENAME --yes
 ```
+
+A pinned backup is refused. Unpin it first: `pfs backup unpin FILENAME`.
 
 ### Backup Info
 
@@ -612,6 +635,8 @@ home-fw_2026-11-20_085016_#142_interfaces+system.xml.gz
 
 Retention is enforced automatically after each backup. Configurable per backup type via `max_backups_per_type` and globally via `keep_days` in the config file.
 
+**Pinned backups (since 1.1.0)** are never deleted by retention. They do not count toward `max_backups_per_type` and do not expire with `keep_days`. See [Label and Pin a Backup](#label-and-pin-a-backup-since-110).
+
 **Long-term retention (since 0.3.0).** Besides those limits, pfSentinel keeps the newest config backup of every week for 12 weeks (about 3 months) and of every month for 12 months. These keepers do not count toward `max_backups_per_type` and do not expire with `keep_days`. Settings in `backup_policy.long_term`:
 
 ```json
@@ -749,6 +774,7 @@ Tokens and webhook addresses are removed from the log lines. Still read the file
 | `backup run --include rrd,pkg,...` | Include specific extras |
 | `backup run --config-only` | Config only, skip extras |
 | `backup run --non-interactive` | Never prompt; use the backup policy from config (what scheduled runs use) |
+| `backup run --label TEXT --pin` | Label the run and pin it (retention keeps it) |
 | `backup list` | List all backups |
 | `backup list -d ID` | List backups for one device |
 | `backup history [-d ID] [-n N] [--problems]` | Show past runs with their result, failed runs included |
@@ -757,6 +783,8 @@ Tokens and webhook addresses are removed from the log lines. Still read the file
 | `backup diff FILE_A FILE_B` | Diff two backup configs |
 | `backup restore FILE --target PATH` | Extract backup to file |
 | `backup delete FILE --yes` | Delete a backup |
+| `backup pin FILE` or `backup pin --run N -d ID` | Pin a run: retention never deletes it |
+| `backup unpin FILE` or `backup unpin --run N -d ID` | Unpin a run |
 | `backup info FILE` | Show backup metadata |
 | `backup search --changes TYPE` | Search by change category |
 | `backup search --date YYYY-MM-DD` | Search by date |

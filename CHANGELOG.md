@@ -13,6 +13,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Labeled and pinned backups. `pfs backup run --label "before 2.8 upgrade" --pin` labels the run and pins it. `pfs backup pin` and `pfs backup unpin` change it later, by a file name or by `--run N -d ID`. Retention never deletes a pinned backup, and a pinned backup does not count toward `max_backups_per_type`. `pfs backup delete` refuses a pinned backup. `backup list` shows a Label column when a backup has a label or a pin, `backup info` shows both, and `--json` has the field `pinned`. `--desc` is now also called `--label`; the old name still works.
+
 ### Changed
 
 - Renovate: no automerge. Updates come as grouped pull requests (Python runtime, Python dev and CI tools, GitHub Actions, the Dagger module, container images) after 14 days, and the maintainer merges them. Security fixes open at once. Lock file maintenance is off; transitive packages move with their direct parent.

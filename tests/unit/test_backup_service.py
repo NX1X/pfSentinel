@@ -225,3 +225,63 @@ class TestRestoreBackup:
             svc.restore_backup(record, link)
 
         assert not elsewhere.exists()
+
+
+class TestPinned:
+    """set_pinned() pins a whole run; delete_backup() refuses a pinned file."""
+
+    def _service_with_run(self, tmp_path: Path):
+        from pfsentinel.models.backup import BackupIndex
+
+        config = _make_config(tmp_path)
+        svc = BackupService(config, CredentialService())
+        retention = svc._retention()
+        index = BackupIndex(device_id="fw1")
+        for name, run, kind in [
+            ("cfg-7.xml.gz", 7, BackupType.CONFIG),
+            ("rrd-7.tar.gz", 7, BackupType.RRD),
+            ("cfg-8.xml.gz", 8, BackupType.CONFIG),
+        ]:
+            path = f"2026/12/18/run{run}/{name}"
+            index.add(
+                _make_record(filename=name, relative_path=path, run_number=run, backup_type=kind)
+            )
+            file = tmp_path / "backups" / "fw1" / path
+            file.parent.mkdir(parents=True, exist_ok=True)
+            file.write_bytes(b"x")
+        retention.save_index(index)
+        return svc, retention
+
+    def test_pin_marks_every_file_of_the_run_and_sets_the_label(self, tmp_path: Path):
+        svc, retention = self._service_with_run(tmp_path)
+        record = next(r for r in svc.list_backups("fw1") if r.filename == "rrd-7.tar.gz")
+
+        changed = svc.set_pinned(record, True, "before upgrade")
+
+        assert sorted(r.filename for r in changed) == ["cfg-7.xml.gz", "rrd-7.tar.gz"]
+        saved = {r.filename: r for r in retention.load_index("fw1").records}
+        assert saved["cfg-7.xml.gz"].pinned and saved["rrd-7.tar.gz"].pinned
+        assert saved["cfg-7.xml.gz"].description == "before upgrade"
+        assert not saved["cfg-8.xml.gz"].pinned
+
+    def test_unpin_keeps_the_label(self, tmp_path: Path):
+        svc, retention = self._service_with_run(tmp_path)
+        record = next(r for r in svc.list_backups("fw1") if r.filename == "cfg-7.xml.gz")
+        svc.set_pinned(record, True, "keep me")
+
+        svc.set_pinned(record, False)
+
+        saved = {r.filename: r for r in retention.load_index("fw1").records}
+        assert not saved["cfg-7.xml.gz"].pinned
+        assert saved["cfg-7.xml.gz"].description == "keep me"
+
+    def test_delete_refuses_a_pinned_backup(self, tmp_path: Path):
+        svc, retention = self._service_with_run(tmp_path)
+        record = next(r for r in svc.list_backups("fw1") if r.filename == "cfg-7.xml.gz")
+        svc.set_pinned(record, True)
+
+        with pytest.raises(BackupError, match="pinned"):
+            svc.delete_backup(record)
+
+        assert (tmp_path / "backups" / "fw1" / record.relative_path).exists()
+        assert len(retention.load_index("fw1").records) == 3

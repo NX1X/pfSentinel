@@ -175,10 +175,30 @@ _VALID_AREAS = [
 ]
 
 
+def _pin_run(config: AppConfig, records: list[BackupRecord], label: str | None) -> None:
+    """Pin the run that made ``records``. A failure is a warning: the backup itself is fine."""
+    if not records:
+        return
+    svc = BackupService(config, CredentialService())
+    try:
+        svc.set_pinned(records[0], True, label)
+    except (BackupError, BackupIndexError, LockTimeoutError, OSError) as e:
+        print_warning(f"  The backup is saved, but it could not be pinned: {e}")
+        print_warning(f"  Run: pfs backup pin {records[0].filename}")
+        return
+    run = f"run #{records[0].run_number}" if records[0].run_number is not None else "backup"
+    print_success(f"Pinned {run}: retention never deletes it")
+
+
 @app.command("run")
 def backup_run(
     device: str | None = typer.Option(None, "--device", "-d", help="Device ID (default: all)"),
-    description: str | None = typer.Option(None, "--desc", help="Description label"),
+    description: str | None = typer.Option(
+        None, "--label", "--desc", help='A label for this run, for example "before 2.8 upgrade"'
+    ),
+    pin: bool = typer.Option(
+        False, "--pin", help="Pin this run: retention never deletes it (see 'pfs backup unpin')"
+    ),
     backup_dir: Path | None = typer.Option(
         None,
         "--backup-dir",
@@ -297,6 +317,8 @@ def backup_run(
                     print_warning("  Post-backup validation failed: the file may be corrupt.")
                     print_warning(f"  Run: pfs backup verify {record.filename}")
             print_success(f"Backup complete: {len(records)} file(s)")
+            if pin:
+                _pin_run(config, records, description)
         except (BackupError, BackupIndexError) as e:
             print_error(str(e))
             raise typer.Exit(1)
@@ -328,6 +350,8 @@ def backup_run(
                 for record in records:
                     print_success(f"  [{record.type_label}] {record.filename}")
                 total_records += len(records)
+                if pin:
+                    _pin_run(config, records, description)
             except Exception as e:
                 print_error(f"{d.id}: {e}")
                 failed += 1
@@ -447,6 +471,76 @@ def backup_verify(
         (print_error if failed else print_success)(summary)
     if failed:
         raise typer.Exit(1)
+
+
+def _find_for_pin(
+    svc: BackupService, filename: str | None, run: int | None, device: str | None
+) -> BackupRecord:
+    """The record that names the run to pin: by file name, or by run number and device."""
+    if filename and run is None:
+        record = next((r for r in svc.list_backups() if r.filename == filename), None)
+        if record is None:
+            print_error(f"Backup not found: {filename}")
+            raise typer.Exit(1)
+        return record
+    if run is not None and not filename:
+        if not device:
+            print_error("With --run, also give the device: -d <device>")
+            raise typer.Exit(1)
+        record = next((r for r in svc.list_backups(device) if r.run_number == run), None)
+        if record is None:
+            print_error(
+                f"Run #{run} of device '{device}' not found. Run: pfs backup list -d {device}"
+            )
+            raise typer.Exit(1)
+        return record
+    print_error("Give a backup file name, or --run N with -d <device>")
+    raise typer.Exit(1)
+
+
+def _set_pin(
+    filename: str | None, run: int | None, device: str | None, label: str | None, pinned: bool
+) -> None:
+    _, svc = _get_service()
+    record = _find_for_pin(svc, filename, run, device)
+    try:
+        changed = svc.set_pinned(record, pinned, label)
+    except (BackupError, BackupIndexError, LockTimeoutError, OSError) as e:
+        print_error(str(e))
+        raise typer.Exit(1)
+    what = f"run #{record.run_number}" if record.run_number is not None else record.filename
+    verb = "Pinned" if pinned else "Unpinned"
+    print_success(f"{verb} {what} of {record.device_id} ({len(changed)} file(s))")
+    if pinned:
+        print_info("  Retention never deletes it. To undo: pfs backup unpin")
+    else:
+        print_info("  Retention handles it again like any other backup.")
+
+
+@app.command("pin")
+def backup_pin(
+    filename: str | None = typer.Argument(None, help="A backup file name of the run to pin"),
+    run: int | None = typer.Option(None, "--run", help="Run number, with -d"),
+    device: str | None = typer.Option(None, "--device", "-d", help="Device ID, with --run"),
+    label: str | None = typer.Option(None, "--label", help="Set a label on the run too"),
+) -> None:
+    """Pin a backup run, so retention never deletes it.
+
+    Pins every file of the run. Use it before a risky change, for example
+    an upgrade: pfs backup run --label "before 2.8 upgrade" --pin does the
+    same in one step.
+    """
+    _set_pin(filename, run, device, label, True)
+
+
+@app.command("unpin")
+def backup_unpin(
+    filename: str | None = typer.Argument(None, help="A backup file name of the run to unpin"),
+    run: int | None = typer.Option(None, "--run", help="Run number, with -d"),
+    device: str | None = typer.Option(None, "--device", "-d", help="Device ID, with --run"),
+) -> None:
+    """Unpin a backup run, so retention handles it again."""
+    _set_pin(filename, run, device, None, False)
 
 
 @app.command("delete")
