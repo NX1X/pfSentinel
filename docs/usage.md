@@ -69,12 +69,14 @@ pfs backup baseline set --run 142 -d home-fw     # or: pfs backup baseline set F
 pfs backup baseline show                          # every device: its baseline and the newest drift
 pfs backup baseline diff -d home-fw               # full text diff: baseline vs. newest config
 pfs backup baseline diff -d home-fw FILENAME      # baseline vs. another config backup
+pfs backup baseline diff -d home-fw --format html -o drift.html   # a report file (since 1.1.0)
 pfs backup baseline clear -d home-fw
 ```
 
 - `set` uses the config backup of that run and pins the run, so retention keeps it. `pfs backup unpin` refuses the baseline run until you run `baseline clear`. `clear` keeps the pin.
 - Each `pfs backup run` compares the new config with the baseline, section by section: interfaces, firewall, users, system, packages, DHCP, VPN and routes. The run prints "Same as the baseline" or "Changed since the baseline: ..." and `pfs backup info` shows "Since baseline". Other sections (for example NAT) are not compared; `baseline diff` shows every line.
 - Alert 1010 is sent when a section starts to differ that did not differ in the previous backup. While the drift stays, no new alert is sent. To accept a change, set a new baseline.
+- `baseline diff` takes the same `--format`, `--output` and `--force` options as `pfs backup diff`. See [Compare Two Backups](#compare-two-backups).
 
 ### Extended Backups
 
@@ -165,10 +167,32 @@ The result is saved in the backup index. `pfs backup list` shows `OK` after a pa
 ### Compare Two Backups
 
 ```bash
-pfs backup diff FILE_A FILE_B
+pfs backup diff FILE_A FILE_B                                  # plain unified diff on the screen
+pfs backup diff FILE_A FILE_B --format md                      # Markdown report on the screen
+pfs backup diff FILE_A FILE_B --format html --output diff.html # HTML report in a file
 ```
 
-Shows a unified diff of the XML configuration, highlighting changed sections.
+Shows a unified diff of the XML configuration, from FILE_A to FILE_B.
+
+`--format` (since 1.1.0) selects the output:
+
+- `text` (default): the plain unified diff, as before.
+- `md`: a Markdown report.
+- `html`: an HTML report in one file. It has inline styles only, no scripts and no external resources.
+
+A Markdown or HTML report has these parts:
+
+1. A title with the device, both file names, their dates and run numbers.
+2. A warning that the report may contain secrets from the config.
+3. A summary table: each tracked section (interfaces, firewall, users, system, packages, DHCP, VPN, routes) is "Changed" or "Same".
+4. What changed, where pfSentinel can tell: users, packages and interfaces added or removed, and the number of firewall rules.
+5. The full unified diff, in a code block.
+
+`--output PATH` (or `-o`) writes to a file instead of the screen. pfSentinel refuses to overwrite an existing file; add `--force` to overwrite it. On Linux and macOS the file is readable by the owner only (0600). On Windows pfSentinel gives the file an owner-only access list.
+
+> **Secrets:** the diff shows the config lines as they are. It can contain password hashes, private keys and other secrets. pfSentinel does not redact them. Store and share a report with care.
+
+Text from the config is treated as untrusted. The HTML report escapes every value. The Markdown report escapes values in the text and puts the diff in a code fence that is longer than any backtick run in the diff.
 
 ### Restore a Backup
 
@@ -849,6 +873,8 @@ Tokens and webhook addresses are removed from the log lines. Still read the file
 | `backup verify FILENAME` | Verify one file and save the result |
 | `backup verify [-d ID]` | Verify every backup with status `?` |
 | `backup diff FILE_A FILE_B` | Diff two backup configs |
+| `backup diff FILE_A FILE_B --format text\|md\|html` | Plain diff (default), Markdown report or HTML report |
+| `backup diff ... --output PATH [--force]` | Write to a file (owner-only); `--force` overwrites |
 | `backup restore FILE --target PATH` | Extract backup to file |
 | `backup delete FILE --yes` | Delete a backup |
 | `backup pin FILE` or `backup pin --run N -d ID` | Pin a run: retention never deletes it |
@@ -856,6 +882,7 @@ Tokens and webhook addresses are removed from the log lines. Still read the file
 | `backup baseline set FILE` or `--run N -d ID` | Mark a run's config as the known-good baseline (pins it) |
 | `backup baseline show [-d ID]` | Show the baseline and the newest drift |
 | `backup baseline diff -d ID [FILE]` | Text diff: baseline vs. the newest (or given) config |
+| `backup baseline diff -d ID [FILE] --format md\|html [--output PATH] [--force]` | Baseline diff as a Markdown or HTML report, or to a file |
 | `backup baseline clear -d ID` | Remove the baseline (the run stays pinned) |
 | `backup info FILE` | Show backup metadata |
 | `backup search --changes TYPE` | Search by change category |
