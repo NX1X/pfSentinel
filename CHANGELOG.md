@@ -13,8 +13,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.0.2] - 2026-12-18
+
+A patch release: one fix, updated dependencies and docs. Update with `pfs update install`.
+
 ### Changed
 
+- Dependencies (from Renovate; each version is at least 14 days old at this release): certifi 2026.11.20, lxml 6.2.1, packaging 26.4, pydantic 2.14.4 (pydantic-core 2.50.5) and typer 0.29.3. Dev and CI tools are updated too.
 - README: a WhatAreYouBuilding.AI badge and a request to upvote pfSentinel there.
 - docs/second-copy.md: the S3 provider table was checked against each provider's docs on 2026-12-08. Two notes are more exact now: Google Cloud Storage accepts any region value, and Linode shows a path-style example.
 
