@@ -39,10 +39,12 @@ Each row is one command group. A CI test (`tests/unit/test_platform_parity.py`) 
 | `pfs notify` | Yes | Yes | Same on both. |
 | `pfs notify desktop` | Yes | Yes | A Windows toast on Windows. On Linux, a notification through `notify-send`. It shows only when a desktop session is running. |
 | `pfs notify digest` | Yes | Yes | Same on both. |
+| `pfs notify discord` | Yes | Yes | Same on both. |
 | `pfs notify email` | Yes | Yes | Same on both. |
 | `pfs notify eventlog` | Yes | Yes | The Windows Event Log (Application log, source `pfSentinel`) on Windows. To register the source, run `pfs notify eventlog enable` once in an Administrator PowerShell. Syslog or journald (tag `pfsentinel`) on Linux. |
 | `pfs notify slack` | Yes | Yes | Same on both. |
 | `pfs notify telegram` | Yes | Yes | Same on both. |
+| `pfs notify webhook` | Yes | Yes | Same on both. |
 | `pfs schedule` | Yes | Yes | Task Scheduler on Windows. systemd user timers on Linux, or cron when systemd is not there. |
 | `pfs setup` | Yes | Yes | Same on both. |
 | `pfs status` | Yes | Yes | Same on both. |

@@ -9,7 +9,7 @@
 
 Automated backup and monitoring tool for pfSense firewalls. Built for homelabs.
 
-pfSentinel connects to your pfSense devices over SSH or HTTPS and backs up configuration files, RRD data, package configs, DHCP leases, certificates, logs, ZFS snapshots, and full filesystem archives. It includes change detection, a restore check, encryption at rest, a second copy off the PC, scheduled backups, and alerts by Telegram, Slack, email, desktop notification or the system log.
+pfSentinel connects to your pfSense devices over SSH or HTTPS and backs up configuration files, RRD data, package configs, DHCP leases, certificates, logs, ZFS snapshots, and full filesystem archives. It includes change detection, a restore check, encryption at rest, a second copy off the PC, scheduled backups, and alerts by Telegram, Slack, Discord, a generic webhook, email, desktop notification or the system log.
 
 ## Project Status
 
@@ -38,7 +38,7 @@ If pfSentinel helps you, please upvote it on [WhatAreYouBuilding.AI](https://wha
 - **Long-term retention** -- daily backups, plus weekly and monthly ones kept longer
 - **Run history** -- `pfs backup history` lists every run with its result, failed runs included
 - **Scheduled backups** via Windows Task Scheduler, systemd user timers or cron
-- **Alerts** -- Telegram, Slack, email (any SMTP server), Windows toast or Linux desktop notification, Windows Event Log or syslog, and an optional daily digest; for a failed backup, a risky change, no recent backup, a failed restore check or a failed second copy; [details](docs/alerts.md)
+- **Alerts** -- Telegram, Slack, Discord, a generic JSON webhook, email (any SMTP server), Windows toast or Linux desktop notification, Windows Event Log or syslog, and an optional daily digest; for a failed backup, a risky change, no recent backup, a failed restore check or a failed second copy; [details](docs/alerts.md)
 - **SSH key authentication** -- no password required
 - **Strict SSH host key checking** -- confirm the pfSense key once (`pfs device trust-key`); a changed key is refused
 - **Credential security** -- passwords in the OS keyring (or an AES-256-GCM encrypted store on headless systems), never in config files

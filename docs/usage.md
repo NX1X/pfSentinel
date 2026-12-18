@@ -511,6 +511,53 @@ pfs schedule status
    pfs notify test
    ```
 
+Since 1.1.0, Slack alerts use Block Kit: a header with the title, a row of fields (level, device, kind, event ID), the message, and a footer with the pfSentinel version and the time. A plain `text` copy of the alert goes with it, so the notification on your phone still shows the text.
+
+### Discord
+
+1. In Discord, open **Server Settings**, then **Integrations**, then **Webhooks**.
+2. Select **New Webhook**, pick the channel, and select **Copy Webhook URL**.
+3. Run the setup and paste the URL:
+
+   ```bash
+   pfs notify discord setup
+   ```
+
+4. Test:
+
+   ```bash
+   pfs notify discord test
+   ```
+
+The URL must be `https://discord.com/api/webhooks/...` (or `discordapp.com`, `ptb.discord.com`, `canary.discord.com`). pfSentinel refuses any other host, so a typo cannot send your alerts to someone else. Each alert is one embed, colored by level: red for an error, yellow for a warning and green for information. Mentions are off, so an alert never pings `@everyone`.
+
+### Generic webhook
+
+The generic webhook sends every alert as a JSON POST to one URL. Use it for a chat tool, a ticket system, or your own script.
+
+```bash
+pfs notify webhook setup                          # no auth header
+pfs notify webhook setup --header Authorization   # also asks for the header value
+pfs notify webhook test
+```
+
+- The URL must use `https://`. Plain `http://` works only for a host on your local network: a private IP address, `localhost`, `*.home.arpa` or `*.local`. Setup asks you to allow it. pfSentinel refuses plain http to any other host.
+- `--header NAME` sends one extra header with each request, for example `Authorization: Bearer ...` or `X-Api-Key: ...`. Setup asks for the value and does not show it.
+- pfSentinel sends each alert once. It waits at most 10 seconds and does not follow redirects. A redirect counts as a failure.
+
+The payload is described in [alerts.md](alerts.md#generic-webhook-payload).
+
+### Other commands for Discord and the webhook
+
+| Command | What it does |
+|---|---|
+| `pfs notify discord enable` / `pfs notify webhook enable` | Turn the channel on again after setup |
+| `pfs notify discord disable` / `pfs notify webhook disable` | Turn the channel off. The URL stays stored |
+| `pfs notify discord status` / `pfs notify webhook status` | Show if it is set up and turned on. Never shows the URL or the header value |
+| `pfs notify discord test` / `pfs notify webhook test` | Send a test message to this channel only |
+
+The Discord URL, the webhook URL and the header value are secrets. They go to the OS keystore (or the encrypted file store on a headless system), never to `config.json`. Error messages and logs never show them.
+
 ### Windows Event Log (syslog on Linux)
 
 ```bash
@@ -535,7 +582,7 @@ Writes every alert to the Application log with source `pfSentinel` (Linux: syslo
 
 ### Alerts
 
-Every alert goes to every enabled channel (Slack, Telegram, Windows toast, Event Log). `notify_on_failure` turns all of them on or off; `notify_on_success` controls only the "backup OK" message.
+Every alert goes to every enabled channel (Slack, Telegram, Discord, the generic webhook, email, Windows toast, Event Log). If one channel fails, the others still get the alert. `notify_on_failure` turns all of them on or off; `notify_on_success` controls only the "backup OK" message.
 
 **Backup OK.** With `notify_on_success` on and the daily digest off, each run sends one message for all of its files. For example:
 
@@ -859,6 +906,10 @@ Tokens and webhook addresses are removed from the log lines. Still read the file
 |---------|-------------|
 | `notify telegram setup` | Configure Telegram bot |
 | `notify slack setup` | Configure Slack webhook |
+| `notify discord setup` | Configure a Discord webhook |
+| `notify discord enable\|disable\|status\|test` | Turn Discord on or off, show it, send a test |
+| `notify webhook setup [--header NAME]` | Configure the generic JSON webhook, with an optional auth header |
+| `notify webhook enable\|disable\|status\|test` | Turn the webhook on or off, show it, send a test |
 | `notify eventlog enable` | Write alerts to the Windows Event Log (syslog on Linux) |
 | `notify test` | Send test notification |
 | `notify status` | Show notification status |

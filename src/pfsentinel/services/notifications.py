@@ -1,4 +1,4 @@
-"""Notification service: Telegram, Slack, email, system log and desktop notifications."""
+"""Notification service: Telegram, Slack, Discord, webhook, email, system log, desktop."""
 
 from __future__ import annotations
 
@@ -6,7 +6,10 @@ import logging
 import os
 import shutil
 import subprocess
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from enum import IntEnum
+from typing import Any
 from urllib.parse import urlparse
 from xml.sax.saxutils import escape as xml_escape
 
@@ -15,6 +18,7 @@ import requests
 from pfsentinel.models.backup import BackupRecord, human_size
 from pfsentinel.models.config import NotificationConfig
 from pfsentinel.services import alert_history
+from pfsentinel.services import chat_webhooks as hooks
 from pfsentinel.services.credentials import CredentialService
 from pfsentinel.services.email_sender import SMTP_KEYSTORE_NAME, send_email
 from pfsentinel.utils.logging import get_logger, redact_secrets
@@ -238,6 +242,62 @@ def describe_send_error(error: Exception) -> str:
     return redact_secrets(str(error))
 
 
+@contextmanager
+def _quiet_urllib3() -> Iterator[None]:
+    """Keep urllib3 debug lines (they quote the URL path) out of the log."""
+    urllib3_logger = logging.getLogger("urllib3")
+    prev_level = urllib3_logger.level
+    urllib3_logger.setLevel(logging.WARNING)
+    try:
+        yield
+    finally:
+        urllib3_logger.setLevel(prev_level)
+
+
+def _scrub(text: str, secrets: list[str]) -> str:
+    """Remove each secret, and the path and query of each secret URL, from text."""
+    for secret in secrets:
+        if not secret:
+            continue
+        text = text.replace(secret, "<redacted>")
+        parts = urlparse(secret)
+        tail = parts.path + (f"?{parts.query}" if parts.query else "")
+        if len(tail) > 1:
+            text = text.replace(tail, "/<redacted>")
+    return redact_secrets(text)
+
+
+def post_webhook(
+    url: str,
+    payload: dict[str, Any],
+    headers: dict[str, str] | None = None,
+    secrets: list[str] | None = None,
+) -> None:
+    """POST JSON once, with a timeout and no redirects.
+
+    Raises RuntimeError on any failure. Its message never holds the URL or
+    a header value: both can be the credential.
+    """
+    hidden = [url, *(headers or {}).values(), *(secrets or [])]
+    try:
+        with _quiet_urllib3():
+            resp = requests.post(
+                url, json=payload, headers=headers, timeout=10, allow_redirects=False
+            )
+            if resp.status_code in range(300, 400):
+                raise RuntimeError(
+                    f"HTTP {resp.status_code}: the webhook answered with a redirect, "
+                    "which pfSentinel does not follow"
+                )
+            resp.raise_for_status()
+    except requests.RequestException as e:
+        raise RuntimeError(_scrub(describe_send_error(e), hidden)) from None
+
+
+def _level(kind: AlertKind | None) -> str:
+    return kind.entry_type.lower() if kind is not None else "information"
+
+
 TELEGRAM_MAX_CHARS = 4096
 _TRUNCATED = "\n... (cut: Telegram allows 4096 characters)"
 
@@ -380,14 +440,14 @@ class NotificationService:
                 logger.warning(f"Telegram notification failed: {reason}")
                 results["Telegram"] = reason
 
-        if self._config.slack_enabled:
+        for channel, sender in self._webhook_channels():
             try:
-                self._send_slack(title, message, success)
-                results["Slack"] = None
+                sender(title, message, success, kind)
+                results[channel] = None
             except Exception as e:
                 reason = describe_send_error(e)
-                logger.warning(f"Slack notification failed: {reason}")
-                results["Slack"] = reason
+                logger.warning(f"{channel} notification failed: {reason}")
+                results[channel] = reason
 
         if self._config.windows_toast_enabled and is_windows():
             try:
@@ -451,7 +511,50 @@ class NotificationService:
             urllib3_logger.setLevel(prev_level)
         logger.debug("Telegram notification sent")
 
-    def _send_slack(self, title: str, message: str, success: bool) -> None:
+    def _webhook_channels(
+        self,
+    ) -> list[tuple[str, Callable[[str, str, bool, AlertKind | None], None]]]:
+        """The enabled webhook channels, in send order."""
+        channels: list[tuple[str, Callable[[str, str, bool, AlertKind | None], None]]] = []
+        if self._config.slack_enabled:
+            channels.append(("Slack", self._send_slack))
+        if self._config.discord_enabled:
+            channels.append(("Discord", self._send_discord))
+        if self._config.webhook_enabled:
+            channels.append(("Webhook", self._send_webhook))
+        return channels
+
+    def send_to(self, channel: str, title: str, message: str) -> str | None:
+        """Send one message to one webhook channel, enabled or not.
+
+        For ``pfs notify <channel> test``. Returns None, or the error.
+        """
+        senders = {
+            "Slack": self._send_slack,
+            "Discord": self._send_discord,
+            "Webhook": self._send_webhook,
+        }
+        try:
+            senders[channel](title, message, True, None)
+        except Exception as e:
+            return describe_send_error(e)
+        return None
+
+    @staticmethod
+    def _fields(success: bool, kind: AlertKind | None) -> tuple[str, int | None, str]:
+        """Kind name, event ID and level for a payload.
+
+        No kind means a test or info message: kind "INFO" and no event ID.
+        """
+        if kind is None and not success:
+            kind = AlertKind.BACKUP_FAILED
+        if kind is None:
+            return "INFO", None, "information"
+        return kind.name, int(kind), _level(kind)
+
+    def _send_slack(
+        self, title: str, message: str, success: bool, kind: AlertKind | None = None
+    ) -> None:
         webhook_url = self._creds.get_slack_webhook()
         if not webhook_url:
             raise RuntimeError("Slack not configured: missing webhook URL")
@@ -471,20 +574,47 @@ class NotificationService:
                 "Run: pfs notify slack setup"
             )
 
-        icon = ":white_check_mark:" if success else ":x:"
-        payload = {
-            "attachments": [
-                {
-                    "color": "good" if success else "danger",
-                    "title": f"{icon} {title}",
-                    "text": message,
-                    "footer": "pfSentinel",
-                }
-            ]
-        }
-        resp = requests.post(webhook_url, json=payload, timeout=10, allow_redirects=False)
-        resp.raise_for_status()
+        post_webhook(webhook_url, hooks.slack_payload(title, message, *self._fields(success, kind)))
         logger.debug("Slack notification sent")
+
+    def _send_discord(
+        self, title: str, message: str, success: bool, kind: AlertKind | None = None
+    ) -> None:
+        url = self._creds.get_secret(hooks.DISCORD_URL_NAME)
+        if not url:
+            raise RuntimeError("Discord not configured: missing webhook URL")
+        try:
+            url = hooks.check_discord_url(url)
+        except hooks.WebhookURLError as e:
+            raise RuntimeError(f"{e}. Run: pfs notify discord setup") from None
+        post_webhook(url, hooks.discord_payload(title, message, *self._fields(success, kind)))
+        logger.debug("Discord notification sent")
+
+    def _send_webhook(
+        self, title: str, message: str, success: bool, kind: AlertKind | None = None
+    ) -> None:
+        url = self._creds.get_secret(hooks.WEBHOOK_URL_NAME)
+        if not url:
+            raise RuntimeError("Webhook not configured: missing URL")
+        try:
+            url = hooks.check_webhook_url(url, allow_http=self._config.webhook_allow_http)
+        except hooks.WebhookURLError as e:
+            raise RuntimeError(f"{e}. Run: pfs notify webhook setup") from None
+        headers: dict[str, str] = {}
+        name = self._config.webhook_header_name
+        if name:
+            value = self._creds.get_secret(hooks.WEBHOOK_HEADER_VALUE_NAME)
+            if not value:
+                raise RuntimeError(
+                    f"Webhook header {name} has no value stored. Run: pfs notify webhook setup"
+                )
+            headers[name] = value
+        post_webhook(
+            url,
+            hooks.webhook_payload(title, message, *self._fields(success, kind)),
+            headers=headers or None,
+        )
+        logger.debug("Webhook notification sent")
 
     def _send_windows_toast(self, title: str, message: str, success: bool) -> None:
         show_windows_toast(title, message)

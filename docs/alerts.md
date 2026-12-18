@@ -7,7 +7,8 @@ covers three channels and one option:
 - The daily digest: one summary a day instead of one message per backup.
 - Desktop notifications on Linux (Windows has its toast).
 
-For Telegram, Slack and the Windows Event Log, see [usage.md](usage.md).
+For Telegram, Slack, Discord, the generic webhook and the Windows Event Log, see
+[usage.md](usage.md). The payload of the generic webhook is below.
 To see all channels, run `pfs notify status`. To send a test to every
 enabled channel, run `pfs notify test`.
 
@@ -188,6 +189,44 @@ Commands:
 - `pfs notify desktop disable` turns desktop notifications off.
 - `pfs notify desktop enable` turns them on again.
 
+## Generic webhook payload
+
+`pfs notify webhook setup` sets up the generic webhook (see
+[usage.md](usage.md#generic-webhook)). pfSentinel sends each alert as one
+POST with `Content-Type: application/json` and this object:
+
+```json
+{
+  "source": "pfSentinel",
+  "schema": 1,
+  "version": "1.1.0",
+  "kind": "BACKUP_FAILED",
+  "event_id": 1001,
+  "level": "error",
+  "title": "pfSentinel - Backup Failed",
+  "message": "Device: home-fw\nError: connection refused",
+  "device": "home-fw",
+  "time": "2026-12-18T10:00:00+01:00"
+}
+```
+
+| Field      | Meaning |
+| ---------- | ------- |
+| `source`   | Always `pfSentinel` |
+| `schema`   | Format of this object. It changes only when a field is removed or changes its meaning |
+| `version`  | The pfSentinel version that sent it |
+| `kind`     | The alert kind, as in the table above (`BACKUP_OK`, `BACKUP_FAILED`, ... `PFSENSE_UPDATED`). `INFO` for a test message |
+| `event_id` | The event ID from the table above. `null` for a test message |
+| `level`    | `error`, `warning` or `information` (the level of the event ID) |
+| `title`    | The title of the alert |
+| `message`  | The text of the alert. Lines are separated by `\n` |
+| `device`   | The device from the `Device:` line of the message, or `null` when the alert has none (for example the daily digest) |
+| `time`     | When pfSentinel sent it: ISO 8601 with the UTC offset of the PC |
+
+Any 2xx answer counts as delivered. A 3xx answer counts as a failure, and
+pfSentinel does not follow it. pfSentinel does not retry: a failed send
+shows in `pfs notify test` and in the log.
+
 ## Settings in config.json
 
 All new settings are under `notifications`. Older config files load
@@ -207,3 +246,7 @@ without changes.
 | `digest_enabled`        | `false`      | Send the daily digest                      |
 | `digest_time`           | `"08:00"`    | Earliest time of day for the digest        |
 | `linux_desktop_enabled` | `true`       | Show alerts with `notify-send` on Linux    |
+| `discord_enabled`       | `false`      | Send alerts to Discord (the URL is in the keystore) |
+| `webhook_enabled`       | `false`      | Send alerts to the generic webhook (the URL is in the keystore) |
+| `webhook_allow_http`    | `false`      | Allow plain http, only for a host on the local network |
+| `webhook_header_name`   | `null`       | Name of the auth header; its value is in the keystore |

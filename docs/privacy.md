@@ -23,6 +23,8 @@ pfSentinel connects only to these places.
 | Your second copy target (SFTP, S3-compatible storage, Azure Blob or WebDAV) | Only if you set up a second copy, after each backup | To upload an encrypted copy of each backup |
 | `api.telegram.org` | Only if you turn on Telegram alerts | To send the alert to your chat |
 | `hooks.slack.com` | Only if you turn on Slack alerts | To send the alert to your channel |
+| `discord.com` (or `discordapp.com`) | Only if you turn on Discord alerts | To send the alert to your channel |
+| The URL you set for the generic webhook | Only if you turn on the generic webhook | To send the alert as JSON |
 | Your mail server (SMTP) | Only if you turn on email alerts | To send the alert by email |
 | `api.github.com` | Each time the check task runs (usually one to three times a day), unless you turn it off (see below) | To see if a new pfSentinel release is out |
 | `api.github.com`, `github.com` and GitHub's download hosts | Only when you run `pfs update check` or `pfs update install` | To check for, download and verify a new release |
