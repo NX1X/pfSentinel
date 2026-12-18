@@ -13,6 +13,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Renovate: no automerge. Updates come as grouped pull requests (Python runtime, Python dev and CI tools, GitHub Actions, the Dagger module, container images) after 14 days, and the maintainer merges them. Security fixes open at once. Lock file maintenance is off; transitive packages move with their direct parent.
+
 ## [1.0.2] - 2026-12-18
 
 A patch release: one fix, updated dependencies and docs. Update with `pfs update install`.
