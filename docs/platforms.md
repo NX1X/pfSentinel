@@ -31,6 +31,7 @@ Each row is one command group. A CI test (`tests/unit/test_platform_parity.py`) 
 | `pfs backup` | Yes | Yes | Same on both. |
 | `pfs backup baseline` | Yes | Yes | Same on both. |
 | `pfs config` | Yes | Yes | The config is `%USERPROFILE%\.pfsentinel\config.json` on Windows and `~/.pfsentinel/config.json` on Linux. `pfs config path` shows it. |
+| `pfs config metrics` | Yes | Yes | Writes a `.prom` file for a textfile collector: node_exporter on Linux, windows_exporter on Windows. The file format is the same on both. pfSentinel was not tested with windows_exporter. |
 | `pfs copy` | Yes | Yes | Same on both. |
 | `pfs device` | Yes | Yes | Same on both. |
 | `pfs docs` | Yes | Yes | Same on both. |

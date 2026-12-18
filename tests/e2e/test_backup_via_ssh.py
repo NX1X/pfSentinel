@@ -127,3 +127,30 @@ def test_terminal_run_still_offers_menu(
     result = cli_runner.invoke(app, ["backup", "run", "--no-notify"], input="\n")
     assert result.exit_code == 0, f"{result.stdout}\n{result.stderr}"
     assert "What would you like to back up?" in result.stdout
+
+
+def test_backup_run_writes_the_prometheus_textfile(
+    cli_runner: CliRunner,
+    seeded_config: AppConfig,
+    tmp_path: Path,
+) -> None:
+    """With metrics.textfile_path set, `pfs backup run` rewrites the .prom file."""
+    prom = tmp_path / "textfile_collector" / "pfsentinel.prom"
+    prom.parent.mkdir()
+    seeded_config.metrics.textfile_path = str(prom)
+    seeded_config.save()
+
+    result = cli_runner.invoke(
+        app,
+        ["backup", "run", "-d", "home-fw", "--config-only", "--no-notify"],
+    )
+    assert result.exit_code == 0, f"{result.stdout}\n{result.stderr}"
+
+    text = prom.read_text(encoding="utf-8")
+    assert "# TYPE pfsentinel_last_run_success gauge" in text
+    assert 'pfsentinel_last_run_success{device="home-fw"} 1' in text
+    assert 'pfsentinel_last_run_files{device="home-fw"} 1' in text
+    assert 'pfsentinel_runs_total{device="home-fw",result="ok"} 1' in text
+    assert 'pfsentinel_backups{device="home-fw"} 1' in text
+    # Only the .prom file: the temp file was renamed into place.
+    assert [p.name for p in prom.parent.iterdir()] == ["pfsentinel.prom"]
