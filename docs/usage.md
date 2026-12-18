@@ -395,6 +395,54 @@ pfs config set update-check on
 
 On (the default), the check task asks GitHub for a new release each time it runs: at start-up or sign-in, daily at 12:00, and at the daily digest time if the digest is on. It alerts you once per release. Off, pfSentinel contacts GitHub only when you run `pfs update check` or `pfs update install`. `pfs notify status` shows the setting. Every network connection pfSentinel makes is listed in [Privacy and network connections](privacy.md).
 
+### Prometheus Metrics (since 1.1.0)
+
+pfSentinel can write its metrics to a `.prom` file for the textfile collector of node_exporter (Linux) or windows_exporter (Windows). The exporter then serves them to Prometheus. pfSentinel adds no network port and no new dependency.
+
+```bash
+pfs config metrics enable /var/lib/node_exporter/textfile_collector/pfsentinel.prom
+pfs config metrics status     # on or off, the file, when it was last written
+pfs config metrics write      # write the file now
+pfs config metrics write --stdout   # print the metrics, write nothing
+pfs config metrics disable    # stop writing (the last file stays)
+```
+
+`enable` saves the path in `metrics.textfile_path` and writes the file once. The name must end in `.prom`: the collector reads only those files. Off (no path) is the default.
+
+When a path is set, every backup run rewrites the file at its end. This covers manual and scheduled runs, failed runs included: every run that `pfs backup history` lists. pfSentinel writes a temp file in the same folder and then renames it over the `.prom` file. The collector never reads a half file. If the write fails, pfSentinel logs a warning and the backup goes on. The next run tries again.
+
+The values come from the run history, so the file covers every device, not only the device that just ran. Every metric except `pfsentinel_info` has the label `device`:
+
+| Metric | Type | Value |
+|---|---|---|
+| `pfsentinel_info{version}` | gauge | Always 1. The label is the pfSentinel version. |
+| `pfsentinel_last_run_timestamp_seconds` | gauge | Unix time when the last finished run ended. |
+| `pfsentinel_last_run_success` | gauge | 1 if the last finished run had result `ok`. 0 for `partial` and `failed`. |
+| `pfsentinel_last_success_timestamp_seconds` | gauge | Unix time when the last run with result `ok` ended. Missing if no run was `ok`. |
+| `pfsentinel_last_run_duration_seconds` | gauge | How long the last finished run took. |
+| `pfsentinel_last_run_size_bytes` | gauge | Total size of the files that the last finished run saved. |
+| `pfsentinel_last_run_files` | gauge | Number of files that the last finished run saved. |
+| `pfsentinel_runs_total{result}` | counter | Runs in the run history with result `ok`, `partial` or `failed`. |
+| `pfsentinel_backups` | gauge | Backup files in the backup index of the device. Missing if the index cannot be read. |
+
+Things to know:
+
+- A `partial` run saved the config, but another part failed (see [Run History](#run-history)). It counts as 0 in `pfsentinel_last_run_success`. Use `pfsentinel_runs_total{result="partial"}` to tell it apart from a failed run.
+- A run that has not ended (still going, or stopped by a shutdown) is not the "last run".
+- The run history keeps the newest 1000 to 1500 runs, so `pfsentinel_runs_total` can drop. Prometheus handles that as a counter reset in `rate()` and `increase()`.
+- node_exporter adds `node_textfile_mtime_seconds` for each file. Use it to see when pfSentinel last wrote the file.
+
+Example alert rule (no successful backup for 2 days):
+
+```yaml
+- alert: PfSentinelNoRecentBackup
+  expr: time() - pfsentinel_last_success_timestamp_seconds > 2 * 86400
+```
+
+**Linux.** node_exporter reads the folder given by `--collector.textfile.directory`. `/var/lib/node_exporter/textfile_collector` is a common choice, but your distribution can use another folder. pfSentinel runs as your user (also from the systemd user timer), so your user must be able to write to the folder. For example, run `sudo setfacl -m u:$USER:rwx /var/lib/node_exporter/textfile_collector`. Or point node_exporter at a folder that you own. pfSentinel makes the file readable for all users (mode 0644), so the exporter user can read it.
+
+**Windows.** windows_exporter also has a textfile collector. Its folder is often `C:\Program Files\windows_exporter\textfile_inputs`. Usually only an administrator can write to that folder. Give your user write access to it, or set the exporter's textfile folder to one that you own. We did not test pfSentinel with windows_exporter.
+
 ### Key Config Fields
 
 ```json
@@ -420,7 +468,8 @@ On (the default), the check task asks GitHub for a new release each time it runs
     }
   },
   "schedule": { "enabled": false, "daily_time": "02:00" },
-  "notifications": { "telegram_enabled": false, "slack_enabled": false }
+  "notifications": { "telegram_enabled": false, "slack_enabled": false },
+  "metrics": { "textfile_path": null }
 }
 ```
 
@@ -844,6 +893,10 @@ Tokens and webhook addresses are removed from the log lines. Still read the file
 | `config set backup-dir PATH` | Change backup directory |
 | `config set extras LIST` | Extras for scheduled backups (`rrd,pkg,...`, `all` or `none`) |
 | `config set update-check on\|off` | Turn the release check of the check task on or off |
+| `config metrics enable PATH` | Write Prometheus metrics to a `.prom` file after every backup run, and once now |
+| `config metrics disable` | Stop writing the metrics file (the last file stays) |
+| `config metrics write [--stdout]` | Write the metrics file now, or print the metrics |
+| `config metrics status` | Show whether metrics are on, the file, and when it was last written |
 
 ### `pfs schedule`
 
