@@ -23,6 +23,17 @@ _SECRET_PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
         re.compile(r"(https?://(?:[\w-]+\.)*hooks\.slack\.com/services/)[^\s'\"<>]+"),
         r"\1<redacted>",
     ),
+    # A Discord webhook URL holds its token in the path.
+    (
+        re.compile(
+            r"(https?://(?:[\w-]+\.)*discord(?:app)?\.com/api/webhooks/)[^\s'\"<>]+",
+            re.IGNORECASE,
+        ),
+        r"\1<redacted>",
+    ),
+    # urllib3 quotes only the path in "Max retries exceeded with url: /path",
+    # and for a webhook that path is the secret part.
+    (re.compile(r"(exceeded with url: )[^\s'\"<>]+"), r"\1<redacted>"),
     # Signatures in a query string: an Azure SAS token (sig=) or a presigned
     # S3 URL (X-Amz-Signature=, X-Amz-Credential=, X-Amz-Security-Token=).
     (
@@ -43,7 +54,8 @@ _SECRET_PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
 def redact_secrets(text: str) -> str:
     """Replace known secret shapes in ``text``.
 
-    Telegram bot tokens, Slack webhook paths, SAS and presigned-URL
+    Telegram bot tokens, Slack and Discord webhook paths, the URL path that
+    urllib3 quotes in a connection error, SAS and presigned-URL
     signatures, and ``user:password@`` in URLs.
     """
     for pattern, replacement in _SECRET_PATTERNS:

@@ -245,6 +245,15 @@ class NotificationConfig(BaseModel):
     # telegram_bot_token stored in keyring, not here
     slack_enabled: bool = False
     # slack_webhook_url stored in keyring, not here
+    # Discord incoming webhook. The URL is in the credential store, never here.
+    discord_enabled: bool = False
+    # Generic webhook: a JSON POST to one URL. The URL and the header value
+    # are in the credential store; only the header name is here.
+    webhook_enabled: bool = False
+    # Plain http, only for a host on the local network (asked at setup).
+    webhook_allow_http: bool = False
+    # Optional auth header, for example "Authorization".
+    webhook_header_name: str | None = None
     windows_toast_enabled: bool = True
     # Windows Event Log (Application, source "pfSentinel") or syslog/journald
     # on Linux. Kept under its first name for existing configs.

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from pathlib import Path
 from typing import Literal
 
@@ -9,9 +10,12 @@ import typer
 
 from pfsentinel.cli.formatters import console, print_error, print_info, print_success, print_warning
 from pfsentinel.models.config import AppConfig
+from pfsentinel.services import chat_webhooks as hooks
 from pfsentinel.services.credentials import CredentialService
 
-app = typer.Typer(help="Notification setup (email, Telegram, Slack, desktop, Event Log, digest)")
+app = typer.Typer(
+    help="Notification setup (email, Telegram, Slack, Discord, webhook, desktop, Event Log, digest)"
+)
 
 
 def _load() -> tuple[AppConfig, CredentialService]:
@@ -298,16 +302,13 @@ def _slack_send_test(webhook_url: str) -> None:
 
         resp = requests.post(
             webhook_url,
-            json={
-                "attachments": [
-                    {
-                        "color": "good",
-                        "title": ":white_check_mark: pfSentinel - Test notification",
-                        "text": "Slack is configured correctly.",
-                        "footer": "pfSentinel",
-                    }
-                ]
-            },
+            json=hooks.slack_payload(
+                "pfSentinel - Test notification",
+                "Slack is configured correctly.",
+                "INFO",
+                None,
+                "information",
+            ),
             timeout=10,
             allow_redirects=False,
         )
@@ -317,6 +318,271 @@ def _slack_send_test(webhook_url: str) -> None:
         print_error("Failed to send test message. Check your webhook URL and network.")
     except Exception:
         print_error("Failed to send test message")
+
+
+# ---------------------------------------------------------------------------
+# Discord and the generic webhook
+# ---------------------------------------------------------------------------
+
+_TEST_TITLE = "pfSentinel - Test notification"
+_TEST_MESSAGE = "This is a test notification from pfSentinel."
+
+# channel -> (command name, credential store entry, config flag)
+_HOOKS: dict[str, tuple[str, str, str]] = {
+    "Discord": ("discord", hooks.DISCORD_URL_NAME, "discord_enabled"),
+    "Webhook": ("webhook", hooks.WEBHOOK_URL_NAME, "webhook_enabled"),
+}
+
+
+def _prompt_url() -> str | None:
+    try:
+        return str(typer.prompt("Webhook URL", hide_input=True)).strip()
+    except typer.Abort:
+        print_info("Aborted.")
+        return None
+
+
+def _hook_send_test(channel: str) -> bool:
+    from pfsentinel.services.notifications import NotificationService
+
+    config, creds = _load()
+    err = NotificationService(config.notifications, creds).send_to(
+        channel, _TEST_TITLE, _TEST_MESSAGE
+    )
+    if err is None:
+        print_success("Test message sent!")
+        return True
+    print_error(f"Failed to send the test message: {err}")
+    return False
+
+
+def _hook_saved(channel: str, config: AppConfig, creds: CredentialService, url: str) -> None:
+    _, secret_name, flag = _HOOKS[channel]
+    creds.store_secret(secret_name, url)
+    setattr(config.notifications, flag, True)
+    config.save()
+    print_success(f"{channel} configured")
+    print_info("  Webhook URL: stored in the credential store, not in config.json")
+    try:
+        if typer.confirm("\nSend a test message now?", default=True):
+            _hook_send_test(channel)
+    except typer.Abort:
+        pass
+
+
+def _hook_enable(channel: str) -> None:
+    command, secret_name, flag = _HOOKS[channel]
+    config, creds = _load()
+    if not creds.get_secret(secret_name):
+        print_error(f"{channel} not configured. Run: pfs notify {command} setup")
+        raise typer.Exit(1)
+    setattr(config.notifications, flag, True)
+    config.save()
+    print_success(f"{channel} notifications enabled")
+
+
+def _hook_disable(channel: str) -> None:
+    _, _, flag = _HOOKS[channel]
+    config, _ = _load()
+    setattr(config.notifications, flag, False)
+    config.save()
+    print_success(f"{channel} notifications disabled (the webhook URL is kept)")
+
+
+def _hook_status(channel: str, extra: list[str] | None = None) -> None:
+    command, secret_name, flag = _HOOKS[channel]
+    config, creds = _load()
+    enabled = bool(getattr(config.notifications, flag))
+    has_url = creds.get_secret(secret_name) is not None
+    console.print()
+    console.print(f"  Enabled:  {'[green]Yes[/]' if enabled else '[dim]No[/]'}")
+    console.print(f"  Webhook:  {'[green]stored[/]' if has_url else '[red]missing[/]'}")
+    for line in extra or []:
+        console.print(f"  {line}")
+    console.print()
+    if enabled and has_url:
+        print_success(f"{channel} is fully configured")
+    elif has_url:
+        print_info(f"Configured but disabled. Run: pfs notify {command} enable")
+    else:
+        print_info(f"Run: pfs notify {command} setup")
+
+
+def _hook_test(channel: str) -> None:
+    command, secret_name, _ = _HOOKS[channel]
+    _, creds = _load()
+    if not creds.get_secret(secret_name):
+        print_error(f"{channel} not configured. Run: pfs notify {command} setup")
+        raise typer.Exit(1)
+    if not _hook_send_test(channel):
+        raise typer.Exit(1)
+
+
+def _checked(check: Callable[[str], str], url: str) -> str:
+    try:
+        return check(url)
+    except hooks.WebhookURLError as e:
+        print_error(str(e))
+        print_info("  Nothing was saved.")
+        raise typer.Exit(1) from None
+
+
+discord_app = typer.Typer(help="Discord notifications (incoming webhook)")
+app.add_typer(discord_app, name="discord")
+
+
+@discord_app.command("setup")
+def discord_setup() -> None:
+    """Configure Discord webhook notifications.
+
+    Steps:
+      1. In Discord, open Server Settings, then Integrations, then Webhooks
+      2. Create a webhook, pick the channel, and copy the Webhook URL
+      3. Run this command and paste the URL (https://discord.com/api/webhooks/...)
+    """
+    config, creds = _load()
+    console.print()
+    console.print("[bold cyan]Discord Setup[/]")
+    console.print("[dim]1. Server Settings > Integrations > Webhooks > New Webhook[/]")
+    console.print("[dim]2. Pick the channel, then select Copy Webhook URL[/]")
+    console.print("[dim]3. Paste the URL below (it is not shown)[/]")
+    console.print()
+    url = _prompt_url()
+    if url is None:
+        return
+    _hook_saved("Discord", config, creds, _checked(hooks.check_discord_url, url))
+
+
+@discord_app.command("enable")
+def discord_enable() -> None:
+    """Turn Discord notifications back on (after setup)."""
+    _hook_enable("Discord")
+
+
+@discord_app.command("disable")
+def discord_disable() -> None:
+    """Turn Discord notifications off (keeps the webhook URL)."""
+    _hook_disable("Discord")
+
+
+@discord_app.command("status")
+def discord_status() -> None:
+    """Show Discord configuration status. Never shows the URL."""
+    _hook_status("Discord")
+
+
+@discord_app.command("test")
+def discord_test() -> None:
+    """Send a test message to Discord."""
+    _hook_test("Discord")
+
+
+webhook_app = typer.Typer(help="Generic webhook: every alert as a JSON POST to one URL")
+app.add_typer(webhook_app, name="webhook")
+
+
+@webhook_app.command("setup")
+def webhook_setup(
+    header: str | None = typer.Option(
+        None,
+        "--header",
+        help="Name of an auth header to send, for example Authorization. Asks for its value.",
+    ),
+) -> None:
+    """Configure the generic webhook: every alert as a JSON POST to one URL.
+
+    The URL must use https. Plain http works only for a host on your local
+    network (a private IP address, localhost, *.home.arpa or *.local), and
+    only if you allow it. The URL and the header value go to the credential
+    store, never to config.json.
+    """
+    config, creds = _load()
+    header_name = None
+    if header:
+        try:
+            header_name = hooks.check_header_name(header)
+        except hooks.WebhookURLError as e:
+            print_error(str(e))
+            raise typer.Exit(1) from None
+
+    console.print()
+    console.print("[bold cyan]Webhook Setup[/]")
+    console.print("[dim]Paste the URL that receives the alerts (it is not shown).[/]")
+    console.print()
+    url = _prompt_url()
+    if url is None:
+        return
+
+    allow_http = False
+    if url.lower().startswith("http://"):
+        _checked(lambda u: hooks.check_webhook_url(u, allow_http=True), url)
+        print_warning(
+            "This URL uses plain http: the alerts and any header cross the network unprotected."
+        )
+        try:
+            allow_http = typer.confirm(
+                "Allow plain http (only for a server on your LAN)?", default=False
+            )
+        except typer.Abort:
+            allow_http = False
+        if not allow_http:
+            print_error("Use an https:// URL. Nothing was saved.")
+            raise typer.Exit(1)
+    url = _checked(lambda u: hooks.check_webhook_url(u, allow_http=allow_http), url)
+
+    value = None
+    if header_name:
+        try:
+            value = str(typer.prompt(f"Value of {header_name}", hide_input=True)).strip()
+        except typer.Abort:
+            print_info("Aborted. Nothing was saved.")
+            return
+        if not value:
+            print_error("The header value is empty. Nothing was saved.")
+            raise typer.Exit(1)
+
+    if value:
+        creds.store_secret(hooks.WEBHOOK_HEADER_VALUE_NAME, value)
+    else:
+        creds.delete(hooks.WEBHOOK_HEADER_VALUE_NAME)
+    config.notifications.webhook_header_name = header_name
+    config.notifications.webhook_allow_http = allow_http
+    if header_name:
+        print_info(f"  Header {header_name}: value stored in the credential store")
+    _hook_saved("Webhook", config, creds, url)
+
+
+@webhook_app.command("enable")
+def webhook_enable() -> None:
+    """Turn the webhook back on (after setup)."""
+    _hook_enable("Webhook")
+
+
+@webhook_app.command("disable")
+def webhook_disable() -> None:
+    """Turn the webhook off (keeps the URL and the header)."""
+    _hook_disable("Webhook")
+
+
+@webhook_app.command("status")
+def webhook_status() -> None:
+    """Show webhook status. Never shows the URL or the header value."""
+    config, creds = _load()
+    n = config.notifications
+    extra = [f"Plain http: {'allowed (LAN only)' if n.webhook_allow_http else 'no'}"]
+    if n.webhook_header_name:
+        stored = creds.get_secret(hooks.WEBHOOK_HEADER_VALUE_NAME) is not None
+        state = "[green]stored[/]" if stored else "[red]missing[/]"
+        extra.append(f"Header:   {n.webhook_header_name} (value {state})")
+    else:
+        extra.append("Header:   none")
+    _hook_status("Webhook", extra)
+
+
+@webhook_app.command("test")
+def webhook_test() -> None:
+    """Send a test message to the webhook."""
+    _hook_test("Webhook")
 
 
 # ---------------------------------------------------------------------------
@@ -796,6 +1062,10 @@ def _enabled_channels(config: AppConfig) -> list[str]:
         channels.append("Telegram")
     if n.slack_enabled:
         channels.append("Slack")
+    if n.discord_enabled:
+        channels.append("Discord")
+    if n.webhook_enabled:
+        channels.append("Webhook")
     if n.email_enabled:
         channels.append("Email")
     if n.windows_toast_enabled and is_windows():
@@ -838,6 +1108,8 @@ def notify_test() -> None:
         print_info("Run: pfs notify email setup")
         print_info("     pfs notify telegram setup")
         print_info("     pfs notify slack setup")
+        print_info("     pfs notify discord setup")
+        print_info("     pfs notify webhook setup")
         return
 
     svc = NotificationService(config.notifications, creds)
@@ -866,6 +1138,10 @@ def notify_status() -> None:
 
     sl_ok = config.notifications.slack_enabled and creds.get_slack_webhook()
     console.print(f"  Slack:        {'[green]enabled[/]' if sl_ok else '[dim]disabled[/]'}")
+
+    for name, (_, secret_name, flag) in _HOOKS.items():
+        ok = getattr(config.notifications, flag) and creds.get_secret(secret_name)
+        console.print(f"  {name + ':':<14}{'[green]enabled[/]' if ok else '[dim]disabled[/]'}")
 
     em_ok = config.notifications.email_enabled and _email_problem(config, creds) is None
     console.print(f"  Email:        {'[green]enabled[/]' if em_ok else '[dim]disabled[/]'}")
