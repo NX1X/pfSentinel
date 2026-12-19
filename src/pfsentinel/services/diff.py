@@ -103,8 +103,10 @@ class DiffService:
         if self._section_changed(current.get("interfaces"), last.get("interfaces")):
             changes.append(ChangeCategory.INTERFACES)
 
-        # Check firewall rules
-        if self._section_changed(current.get("filter"), last.get("filter")):
+        # Check firewall: rules, NAT and aliases
+        if any(
+            self._section_changed(current.get(s), last.get(s)) for s in ("filter", "nat", "aliases")
+        ):
             changes.append(ChangeCategory.FIREWALL)
 
         # Check users (inside system section)
@@ -138,6 +140,10 @@ class DiffService:
         # Check routes
         if self._section_changed(current.get("staticroutes"), last.get("staticroutes")):
             changes.append(ChangeCategory.ROUTES)
+
+        # Check DNS: DNS Resolver (unbound) and DNS Forwarder (dnsmasq)
+        if any(self._section_changed(current.get(s), last.get(s)) for s in ("unbound", "dnsmasq")):
+            changes.append(ChangeCategory.DNS)
 
         if not changes:
             return [ChangeCategory.MINOR]

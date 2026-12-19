@@ -40,6 +40,7 @@ TRACKED: list[ChangeCategory] = [
     ChangeCategory.DHCP,
     ChangeCategory.VPN,
     ChangeCategory.ROUTES,
+    ChangeCategory.DNS,
 ]
 
 

@@ -74,7 +74,7 @@ pfs backup baseline clear -d home-fw
 ```
 
 - `set` uses the config backup of that run and pins the run, so retention keeps it. `pfs backup unpin` refuses the baseline run until you run `baseline clear`. `clear` keeps the pin.
-- Each `pfs backup run` compares the new config with the baseline, section by section: interfaces, firewall, users, system, packages, DHCP, VPN and routes. The run prints "Same as the baseline" or "Changed since the baseline: ..." and `pfs backup info` shows "Since baseline". Other sections (for example NAT) are not compared; `baseline diff` shows every line.
+- Each `pfs backup run` compares the new config with the baseline, section by section: interfaces, firewall (rules, NAT and aliases), users, system, packages, DHCP, VPN, routes and DNS (DNS Resolver and DNS Forwarder). The run prints "Same as the baseline" or "Changed since the baseline: ..." and `pfs backup info` shows "Since baseline". Other sections (for example certificates or traffic shaping) are not compared; `baseline diff` shows every line.
 - Alert 1010 is sent when a section starts to differ that did not differ in the previous backup. While the drift stays, no new alert is sent. To accept a change, set a new baseline.
 - `baseline diff` takes the same `--format`, `--output` and `--force` options as `pfs backup diff`. See [Compare Two Backups](#compare-two-backups).
 
@@ -184,7 +184,7 @@ A Markdown or HTML report has these parts:
 
 1. A title with the device, both file names, their dates and run numbers.
 2. A warning that the report may contain secrets from the config.
-3. A summary table: each tracked section (interfaces, firewall, users, system, packages, DHCP, VPN, routes) is "Changed" or "Same".
+3. A summary table: each tracked section (interfaces, firewall, users, system, packages, DHCP, VPN, routes, DNS) is "Changed" or "Same".
 4. What changed, where pfSentinel can tell: users, packages and interfaces added or removed, and the number of firewall rules.
 5. The full unified diff, in a code block.
 
@@ -817,13 +817,14 @@ Each backup is compared to the previous one. pfSentinel parses the XML and diffs
 |----------|---------------|
 | `initial` | First backup for this device |
 | `interfaces` | WAN/LAN/OPT interface changes |
-| `firewall` | Firewall rules or aliases changed |
+| `firewall` | Firewall rules, NAT or aliases changed |
 | `system` | Hostname, DNS, system settings |
 | `users` | User accounts changed |
 | `packages` | Installed packages changed |
 | `dhcp` | DHCP configuration changed |
 | `vpn` | OpenVPN / IPsec configuration |
 | `routes` | Static routes changed |
+| `dns` | DNS Resolver or DNS Forwarder changed (for example a host override) |
 | `minor` | No change in the tracked sections (or a change outside them) |
 
 Multiple categories are joined with `+` in the filename. All categories are stored in `backup_index.json`.
