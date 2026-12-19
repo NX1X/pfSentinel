@@ -19,6 +19,7 @@ class ChangeCategory(StrEnum):
     DHCP = "dhcp"
     VPN = "vpn"
     ROUTES = "routes"
+    DNS = "dns"
     INITIAL = "initial"
     MINOR = "minor"
 

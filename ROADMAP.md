@@ -87,18 +87,41 @@ and every scheduled backup succeeded.
 
 ---
 
+## Shipped (v1.1.0)
+
+**Safe changes**
+
+- Labeled and pinned backups: `pfs backup run --label "..." --pin`, `pfs backup pin` and `unpin`.
+  Retention never deletes a pinned backup
+- A known-good baseline: `pfs backup baseline`. Each run compares the config with it, and alert
+  1010 reports a new drift
+- Alert 1011 when pfSense was updated, and the pfSense version read from the right place
+
+**Alerts and reports**
+
+- A generic webhook (JSON POST) and Discord alerts; Slack alerts as Block Kit cards
+- Diff reports as Markdown or HTML: `pfs backup diff --format md|html`
+- Prometheus metrics as a textfile for node_exporter or windows_exporter
+
+---
+
 ## Planned (1.x)
 
 Maintenance mode slows new work down. These items are still planned.
 
-- [ ] **Baseline comparison:** mark a backup as "known good" and report every change against it
-- [ ] **Slack Block Kit cards** for richer Slack notifications
-- [ ] **A read-only web UI** (not soon)
-- [ ] **A Linux-native default backup folder**, with a migration for existing installs
+**Next (1.2.0)**
+
+- [ ] **Redacted export:** a copy of the config without passwords, keys and certificates, safe to share
 - [ ] **ZFS snapshots of the child datasets** (`/var`, `/cf`, ...), not only the root dataset
+- [ ] **A Linux-native default backup folder**, with a migration for existing installs
+- [ ] **An apt repository** for Debian and Ubuntu
 - [ ] Move the Linux CI jobs onto the Dagger pipeline
+
+**No date yet**
+
 - [ ] **Code signing for `pfs.exe`**, maybe through the SignPath Foundation (free for open source).
   Until then, check downloads with the checksums and the build attestation.
+- [ ] **A read-only web UI**
 
 ---
 

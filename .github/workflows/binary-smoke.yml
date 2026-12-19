@@ -57,3 +57,13 @@ jobs:
       - name: Smoke test the binary
         shell: bash
         run: python scripts/binary_smoke.py
+
+      # Keep the Windows exe, so a release candidate can be tested on a PC
+      # with no Python before the release PR merges.
+      - name: Upload the Windows test binary
+        if: runner.os == 'Windows'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: pfs-windows-test
+          path: dist/pfs.exe
+          retention-days: 7

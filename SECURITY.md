@@ -22,8 +22,8 @@ I will do my best to acknowledge your report promptly and work toward a fix. Thi
 
 | Version | Supported |
 |---------|-----------|
-| 1.0.x (current) | Yes |
-| 0.3.x and older | No: update with `pfs update install` |
+| 1.1.x (current) | Yes |
+| 1.0.x and older | No: update with `pfs update install` |
 
 ---
 

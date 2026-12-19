@@ -179,6 +179,17 @@ _VALID_AREAS = [
 ]
 
 
+def _print_record_notes(config: AppConfig, record: BackupRecord) -> None:
+    """After a saved file: a pfSense update, and the result of the baseline check."""
+    if record.backup_type.value == "config":
+        _print_version_changes(config, record)
+    if record.baseline_changes is not None:
+        if record.baseline_changes:
+            print_warning(f"  Changed since the baseline: {_changes_text(record.baseline_changes)}")
+        else:
+            print_info("  Same as the baseline in every tracked section")
+
+
 def _print_version_changes(config: AppConfig, record: BackupRecord) -> None:
     """Say on screen when pfSense was updated since the previous config backup."""
     from pfsentinel.services.backup import version_changes
@@ -336,15 +347,7 @@ def backup_run(
                 if not record.verified:
                     print_warning("  Post-backup validation failed: the file may be corrupt.")
                     print_warning(f"  Run: pfs backup verify {record.filename}")
-                if record.backup_type.value == "config":
-                    _print_version_changes(config, record)
-                if record.baseline_changes is not None:
-                    if record.baseline_changes:
-                        print_warning(
-                            f"  Changed since the baseline: {_changes_text(record.baseline_changes)}"
-                        )
-                    else:
-                        print_info("  Same as the baseline in every tracked section")
+                _print_record_notes(config, record)
             print_success(f"Backup complete: {len(records)} file(s)")
             if pin:
                 _pin_run(config, records, description)
@@ -378,6 +381,7 @@ def backup_run(
                 )
                 for record in records:
                     print_success(f"  [{record.type_label}] {record.filename}")
+                    _print_record_notes(config, record)
                 total_records += len(records)
                 if pin:
                     _pin_run(config, records, description)

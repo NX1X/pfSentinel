@@ -124,3 +124,29 @@ def test_no_baseline_means_no_comparison(
     assert "no baseline" in show.stdout
     diff = cli_runner.invoke(app, ["backup", "baseline", "diff", "-d", "home-fw"])
     assert diff.exit_code == 1
+
+
+def test_run_of_all_devices_reports_dns_drift(
+    cli_runner: CliRunner, seeded_config: AppConfig, ssh_server: FakeSSHServer, alerts
+) -> None:
+    """A run without -d also prints the baseline result; a DNS change is drift."""
+    ssh_server.set_file("/cf/conf/config.xml", BASE)
+    _run(cli_runner)
+    assert (
+        cli_runner.invoke(
+            app, ["backup", "baseline", "set", "--run", "1", "-d", "home-fw"]
+        ).exit_code
+        == 0
+    )
+
+    all_devices = ["backup", "run", "--config-only"]
+    same = cli_runner.invoke(app, all_devices)
+    assert same.exit_code == 0, _output(same)
+    assert "Same as the baseline" in _output(same)
+
+    override = "<unbound><hosts><host>pve</host><descr>Business</descr></hosts></unbound>"
+    ssh_server.set_file("/cf/conf/config.xml", BASE.replace("</pfsense>", f"{override}</pfsense>"))
+    drift = cli_runner.invoke(app, all_devices)
+    assert drift.exit_code == 0, _output(drift)
+    assert "Changed since the baseline: dns" in _output(drift)
+    assert [k for k, _, _ in alerts] == [AlertKind.BASELINE_DRIFT]

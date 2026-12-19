@@ -13,6 +13,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-19
+
+A feature release: labeled and pinned backups, a known-good baseline, an alert when pfSense was updated, webhook and Discord alerts, Slack cards, diff reports and Prometheus metrics. Existing configs and backups work unchanged. Update with `pfs update install`.
+
 ### Added
 
 - Labeled and pinned backups. `pfs backup run --label "before 2.8 upgrade" --pin` labels the run and pins it. `pfs backup pin` and `pfs backup unpin` change it later, by a file name or by `--run N -d ID`. Retention never deletes a pinned backup, and a pinned backup does not count toward `max_backups_per_type`. `pfs backup delete` refuses a pinned backup. `backup list` shows a Label column when a backup has a label or a pin, `backup info` shows both, and `--json` has the field `pinned`. `--desc` is now also called `--label`; the old name still works.
@@ -22,16 +26,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Discord alerts. `pfs notify discord setup|enable|disable|status|test` sends every alert and the daily digest to a Discord channel through an incoming webhook. Each alert is one embed, colored by level, with mentions off. pfSentinel accepts only Discord's webhook hosts (`discord.com`, `discordapp.com`, `ptb.discord.com`, `canary.discord.com`).
 - A generic webhook. `pfs notify webhook setup|enable|disable|status|test` sends every alert and the daily digest as a JSON POST to one URL. The payload has a fixed format (`source`, `schema`, `version`, `kind`, `event_id`, `level`, `title`, `message`, `device`, `time`); see docs/alerts.md. `setup --header NAME` adds one auth header. The URL must use https; plain http works only for a host on the local network, and only after you allow it.
 - The Discord URL, the webhook URL and the header value are kept in the credential store, never in config.json. `pfs notify status` and `pfs notify test` include both new channels.
+- A `dns` change category: a change to the DNS Resolver (`<unbound>`, for example a host override) or the DNS Forwarder (`<dnsmasq>`). It shows in the file name, in `backup list`, in the diff reports and in the baseline check, so a DNS change is now baseline drift.
 - Prometheus metrics as a text file for the textfile collector of node_exporter (Linux) or windows_exporter (Windows). `pfs config metrics enable PATH` sets `metrics.textfile_path`. Every backup run then rewrites that `.prom` file atomically with these values per device: last run time, result, duration, size and files, last success time, runs by result, and backups in the index. `pfs config metrics write`, `status` and `disable` write the file now, show the setting and stop it. A write error never fails a backup. No new dependency. See [Prometheus Metrics](docs/usage.md#prometheus-metrics-since-110).
 
 ### Fixed
 
 - The pfSense version of a backup. pfSentinel read it from `<system><version>`, which a real config does not have, so `pfs backup info` showed "pfSense: unknown". It now reads the config format version from `<pfsense><version>`, and the release from `/etc/version` over SSH.
+- Change detection treated a firewall alias change and a NAT change as `minor`: the `firewall` category looked only at the rules (`<filter>`). It now also covers `<aliases>` and `<nat>`, as the docs already said. So an alias or NAT change now counts as baseline drift.
+- `pfs backup run` without `-d` (all devices) did not print the baseline result or the pfSense update. It now prints both, as a run with `-d` does.
 - A connection error to Slack could show the secret part of the webhook URL: urllib3 quotes the URL path in its message. pfSentinel now removes that path from error messages and logs, for every channel.
 
 ### Changed
 
 - Slack alerts use Block Kit: a header, a row of fields (level, device, kind, event ID), the message and a footer. A plain text copy goes with it, so notifications still show the text.
+- The repository no longer asks for sponsorship: the Sponsor button (`.github/FUNDING.yml`) and the README section are gone.
 - Renovate: no automerge. Updates come as grouped pull requests (Python runtime, Python dev and CI tools, GitHub Actions, the Dagger module, container images) after 14 days, and the maintainer merges them. Security fixes open at once. Lock file maintenance is off; transitive packages move with their direct parent.
 
 ## [1.0.2] - 2026-12-18

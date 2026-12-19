@@ -110,3 +110,39 @@ class TestGenerateTextDiff:
         rec_b = _make_record(relative_path="2025/03/05/also_missing.xml", filename="also.xml")
         diff = svc.generate_text_diff(rec_a, rec_b)
         assert "Error" in diff
+
+
+def _config(body: str) -> str:
+    return f'<?xml version="1.0"?><pfsense><version>24.0</version><system><hostname>fw</hostname></system>{body}</pfsense>'
+
+
+class TestCompareSections:
+    """Which top-level sections count as which change category."""
+
+    def _compare(self, tmp_path: Path, old: str, new: str) -> list[ChangeCategory]:
+        return DiffService(tmp_path).compare(_config(new), _config(old))
+
+    def test_alias_change_is_firewall(self, tmp_path: Path):
+        old = "<aliases><alias><name>web</name><descr>old</descr></alias></aliases>"
+        new = "<aliases><alias><name>web</name><descr>new</descr></alias></aliases>"
+        assert self._compare(tmp_path, old, new) == [ChangeCategory.FIREWALL]
+
+    def test_nat_change_is_firewall(self, tmp_path: Path):
+        old = "<nat><outbound><mode>automatic</mode></outbound></nat>"
+        new = "<nat><outbound><mode>hybrid</mode></outbound></nat>"
+        assert self._compare(tmp_path, old, new) == [ChangeCategory.FIREWALL]
+
+    def test_dns_resolver_host_override_is_dns(self, tmp_path: Path):
+        old = "<unbound><hosts><host>pve</host><descr>Kubernetes</descr></hosts></unbound>"
+        new = "<unbound><hosts><host>pve</host><descr>Business</descr></hosts></unbound>"
+        assert self._compare(tmp_path, old, new) == [ChangeCategory.DNS]
+
+    def test_dns_forwarder_change_is_dns(self, tmp_path: Path):
+        old = "<dnsmasq><enable/></dnsmasq>"
+        new = "<dnsmasq></dnsmasq>"
+        assert self._compare(tmp_path, old, new) == [ChangeCategory.DNS]
+
+    def test_untracked_section_is_minor(self, tmp_path: Path):
+        old = "<shaper><queue>a</queue></shaper>"
+        new = "<shaper><queue>b</queue></shaper>"
+        assert self._compare(tmp_path, old, new) == [ChangeCategory.MINOR]
