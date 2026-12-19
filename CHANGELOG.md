@@ -39,6 +39,7 @@ A feature release: labeled and pinned backups, a known-good baseline, an alert w
 ### Changed
 
 - Slack alerts use Block Kit: a header, a row of fields (level, device, kind, event ID), the message and a footer. A plain text copy goes with it, so notifications still show the text.
+- The repository no longer asks for sponsorship: the Sponsor button (`.github/FUNDING.yml`) and the README section are gone.
 - Renovate: no automerge. Updates come as grouped pull requests (Python runtime, Python dev and CI tools, GitHub Actions, the Dagger module, container images) after 14 days, and the maintainer merges them. Security fixes open at once. Lock file maintenance is off; transitive packages move with their direct parent.
 
 ## [1.0.2] - 2026-12-18
